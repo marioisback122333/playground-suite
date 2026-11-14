@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wayback Machine Clone & Host Engine</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #f59e0b;
+            --accent-hover: #d97706;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --border: #334155;
+            --success: #10b981;
+            --danger: #ef4444;
+            --primary: #3b82f6;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            min-height: 100vh;
+            padding: 24px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 32px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .header-title i {
+            font-size: 32px;
+            color: var(--accent);
+        }
+        .header-title h1 {
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+        .header-title p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .header-badges {
+            display: flex;
+            gap: 12px;
+        }
+        .stat-badge {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 16px;
+            text-align: center;
+        }
+        .stat-badge span.num {
+            display: block;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        .stat-badge span.lbl {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        /* Clone Card */
+        .clone-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 32px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        .clone-card h2 {
+            font-size: 18px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .input-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .input-row input[type="url"], .input-row input[type="text"] {
+            flex: 1;
+            min-width: 280px;
+            background: #0f172a;
+            border: 1px solid var(--border);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .input-row input:focus {
+            border-color: var(--accent);
+        }
+        .input-row select {
+            background: #0f172a;
+            border: 1px solid var(--border);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        .btn-clone {
+            background: var(--accent);
+            color: #111;
+            font-weight: 700;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        .btn-clone:hover {
+            background: var(--accent-hover);
+        }
+        .btn-clone:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Telegram integration alert */
+        .telegram-bar {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            border-radius: 8px;
+            padding: 12px 18px;
+            margin-bottom: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .telegram-bar .left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .telegram-bar i {
+            color: #60a5fa;
+            font-size: 24px;
+        }
+
+        /* Projects Section */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .projects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 20px;
+        }
+        .project-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .project-card:hover {
+            border-color: #475569;
+            transform: translateY(-2px);
+        }
+        .card-top {
+            margin-bottom: 16px;
+        }
+        .status-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            display: inline-block;
+            margin-bottom: 8px;
+        }
+        .status-badge.hosted {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--success);
+            border: 1px solid var(--success);
+        }
+        .status-badge.offline {
+            background: rgba(148, 163, 184, 0.2);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+        }
+        .p-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            word-break: break-all;
+        }
+        .p-url {
+            font-size: 13px;
+            color: #60a5fa;
+            text-decoration: none;
+            display: block;
+            margin-bottom: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .p-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 16px;
+        }
+        .card-actions {
+            border-top: 1px solid var(--border);
+            padding-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .action-row {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-action {
+            flex: 1;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: #0f172a;
+            color: #fff;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+        .btn-action:hover {
+            background: #1e293b;
+            border-color: #64748b;
+        }
+        .btn-host {
+            background: #065f46;
+            border-color: #059669;
+            color: #a7f3d0;
+            font-weight: 600;
+        }
+        .btn-host:hover {
+            background: #047857;
+        }
+        .btn-unhost {
+            background: #7f1d1d;
+            border-color: #991b1b;
+            color: #fecaca;
+            font-weight: 600;
+        }
+        .btn-unhost:hover {
+            background: #991b1b;
+        }
+        .btn-browse {
+            background: var(--primary);
+            border-color: #2563eb;
+            color: #fff;
+            font-weight: 600;
+        }
+        .btn-browse:hover {
+            background: #2563eb;
+        }
+        .btn-delete {
+            color: #f87171;
+            max-width: 44px;
+        }
+        .btn-delete:hover {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: var(--danger);
+        }
+
+        #cloneStatusBox {
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: #0f172a;
+            border-radius: 6px;
+            border-left: 4px solid var(--accent);
+            font-size: 14px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-title">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <div>
+                    <h1>Wayback Machine Cloner & Host</h1>
+                    <p>Clone, preserve, and host any website completely offline with Wayback UI</p>
+                </div>
+            </div>
+            <div class="header-badges">
+                <div class="stat-badge">
+                    <span class="num" id="statProjects">{{ projects|length }}</span>
+                    <span class="lbl">Snapshots</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="num" id="statHosted">{{ hosted_count }}</span>
+                    <span class="lbl">Hosted Live</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="num" id="statStorage">{{ total_storage_mb }} MB</span>
+                    <span class="lbl">Archive Size</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Telegram integration notice -->
+        <div class="telegram-bar">
+            <div class="left">
+                <i class="fa-brands fa-telegram"></i>
+                <div>
+                    <strong>Telegram Bot Integration:</strong>
+                    <span>You can trigger clones, manage snapshots, and host websites on-demand directly from Telegram!</span>
+                </div>
+            </div>
+            <div>
+                <span style="font-size: 13px; color: #94a3b8;">Bot Status: <strong>{{ '🟢 Ready' if bot_active else '⚪ Set TELEGRAM_BOT_TOKEN' }}</strong></span>
+            </div>
+        </div>
+
+        <!-- Clone Input -->
+        <div class="clone-card">
+            <h2><i class="fa-solid fa-globe"></i> Snapshot New Website</h2>
+            <form id="cloneForm" onsubmit="handleCloneSubmit(event)">
+                <div class="input-row">
+                    <input type="text" id="targetUrl" placeholder="Enter website URL (e.g. https://example.com)" required />
+                    <select id="cloneDepth">
+                        <option value="0">⚡ Single Page (Fastest, Full Assets)</option>
+                        <option value="1" selected>🌐 Standard Archive (Depth 1)</option>
+                        <option value="2">🕷️ Deep Archive (Depth 2)</option>
+                    </select>
+                    <button type="submit" id="btnClone" class="btn-clone">
+                        <i class="fa-solid fa-camera"></i> Capture Snapshot
+                    </button>
+                </div>
+                <div id="cloneStatusBox"></div>
+            </form>
+        </div>
+
+        <!-- Projects Grid -->
+        <div class="section-header">
+            <h2><i class="fa-solid fa-box-archive"></i> Archived Snapshots</h2>
+            <button onclick="location.reload()" class="btn-action" style="max-width: 120px;">
+                <i class="fa-solid fa-arrows-rotate"></i> Refresh
+            </button>
+        </div>
+
+        <div class="projects-grid" id="projectsGrid">
+            {% for p in projects %}
+            <div class="project-card" id="card-{{ p.project_id }}">
+                <div class="card-top">
+                    {% if p.is_hosted %}
+                    <span class="status-badge hosted"><i class="fa-solid fa-circle"></i> Hosted Live</span>
+                    {% else %}
+                    <span class="status-badge offline">Offline</span>
+                    {% endif %}
+                    <div class="p-title">{{ p.canonical_domain or p.title }}</div>
+                    <a href="{{ p.original_url }}" target="_blank" rel="noopener" class="p-url" title="{{ p.original_url }}">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> {{ p.original_url }}
+                    </a>
+                    <div class="p-meta">
+                        <div><i class="fa-regular fa-calendar"></i> {{ p.human_date() }}</div>
+                        <div><i class="fa-solid fa-hard-drive"></i> {{ p.human_size() }}</div>
+                        <div><i class="fa-solid fa-layer-group"></i> {{ p.total_assets }} Assets</div>
+                        <div><i class="fa-regular fa-file"></i> {{ p.pages_crawled }} Pages</div>
+                    </div>
+                </div>
+
+                <div class="card-actions">
+                    <div class="action-row">
+                        <!-- Host Toggle Button -->
+                        {% if p.is_hosted %}
+                        <button onclick="toggleHost('{{ p.project_id }}')" class="btn-action btn-unhost">
+                            <i class="fa-solid fa-power-off"></i> Stop Hosting
+                        </button>
+                        {% else %}
+                        <button onclick="toggleHost('{{ p.project_id }}')" class="btn-action btn-host">
+                            <i class="fa-solid fa-rocket"></i> Host Site
+                        </button>
+                        {% endif %}
+
+                        <!-- Browse Snapshot (Wayback Banner) -->
+                        <a href="/archive/{{ p.project_id }}/{{ p.entry_file }}" target="_blank" class="btn-action btn-browse">
+                            <i class="fa-solid fa-eye"></i> Browse
+                        </a>
+                    </div>
+
+                    <div class="action-row">
+                        <a href="/archive/{{ p.project_id }}/raw/{{ p.entry_file }}" target="_blank" class="btn-action" title="View untouched pristine clone">
+                            <i class="fa-solid fa-code"></i> Raw
+                        </a>
+                        <a href="/api/projects/{{ p.project_id }}/download" class="btn-action" title="Download Complete ZIP">
+                            <i class="fa-solid fa-file-zipper"></i> ZIP
+                        </a>
+                        <a href="/api/projects/{{ p.project_id }}/single-html" class="btn-action" title="Download Self-contained Single HTML">
+                            <i class="fa-solid fa-file-code"></i> HTML
+                        </a>
+                        <button onclick="deleteProject('{{ p.project_id }}')" class="btn-action btn-delete" title="Delete Archive">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <p style="color: var(--text-secondary); grid-column: 1 / -1; text-align: center; padding: 40px;">
+                No snapshots created yet. Enter a URL above to clone your first website!
+            </p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        async function handleCloneSubmit(e) {
+            e.preventDefault();
+            const urlInput = document.getElementById('targetUrl');
+            const depthInput = document.getElementById('cloneDepth');
+            const btn = document.getElementById('btnClone');
+            const statusBox = document.getElementById('cloneStatusBox');
+
+            const url = urlInput.value.trim();
+            const depth = parseInt(depthInput.value);
+
+            if (!url) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Archiving...';
+            statusBox.style.display = 'block';
+            statusBox.textContent = `🚀 Initiating Wayback Snapshot for ${url}... Please wait.`;
+
+            try {
+                const res = await fetch('/api/clone', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url, depth: depth })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    statusBox.textContent = `✅ Successfully cloned ${data.canonical_domain}! (${data.total_assets} assets). Refreshing...`;
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    statusBox.textContent = `❌ Error: ${data.detail || 'Cloning failed'}`;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-camera"></i> Capture Snapshot';
+                }
+            } catch (err) {
+                statusBox.textContent = `❌ Network Error: ${err.message}`;
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-camera"></i> Capture Snapshot';
+            }
+        }
+
+        async function toggleHost(projectId) {
+            try {
+                const res = await fetch(`/api/projects/${projectId}/host`, { method: 'POST' });
+                const data = await res.json();
+                if (res.ok) {
+                    location.reload();
+                } else {
+                    alert('Error toggling host: ' + (data.detail || 'Failed'));
+                }
+            } catch (err) {
+                alert('Request failed: ' + err.message);
+            }
+        }
+
+        async function deleteProject(projectId) {
+            if (!confirm(`Are you sure you want to delete snapshot ${projectId}?`)) return;
+            try {
+                const res = await fetch(`/api/projects/${projectId}`, { method: 'DELETE' });
+                if (res.ok) {
+                    const card = document.getElementById(`card-${projectId}`);
+                    if (card) card.remove();
+                    location.reload();
+                } else {
+                    alert('Failed to delete project');
+                }
+            } catch (err) {
+                alert('Request failed: ' + err.message);
+            }
+        }
+    </script>
+</body>
+</html>

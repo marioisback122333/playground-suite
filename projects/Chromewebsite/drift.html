@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Cyber Drift: Highway Rush - Addictive high-speed neon arcade racer." />
+  <meta name="theme-color" content="#070913" />
+  <title>CYBER DRIFT // Highway Rush</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shared/arcade.css" />
+  <style>
+    .drift-hud {
+      position: absolute;
+      top: 54px;
+      left: 0;
+      width: 100%;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+      font-family: 'Orbitron', sans-serif;
+    }
+    .drift-meter {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: rgba(13, 17, 39, 0.7);
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 243, 255, 0.3);
+    }
+    .nitro-bar-outer {
+      width: 140px;
+      height: 12px;
+      background: rgba(0, 0, 0, 0.7);
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #ff007f;
+    }
+    .nitro-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #ff007f, #ffe600);
+      box-shadow: 0 0 10px #ff007f;
+      transition: width 0.1s linear;
+    }
+    .drift-center {
+      text-align: center;
+    }
+    .drift-speed {
+      font-size: 26px;
+      font-weight: 900;
+      color: #00f3ff;
+      text-shadow: 0 0 10px #00f3ff;
+    }
+    .drift-combo {
+      font-size: 13px;
+      color: #ffe600;
+      font-weight: 700;
+    }
+    .drift-score-box {
+      text-align: right;
+      background: rgba(13, 17, 39, 0.7);
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .touch-steer-zone {
+      position: absolute;
+      bottom: 20px;
+      left: 0;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 25px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .touch-steer-btn, .touch-nitro-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.2);
+      border: 2px solid #00f3ff;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: 14px;
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 12px rgba(0, 243, 255, 0.3);
+    }
+    .touch-nitro-btn {
+      background: rgba(255, 0, 127, 0.25);
+      border-color: #ff007f;
+      box-shadow: 0 0 12px rgba(255, 0, 127, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="driftCanvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="drift-hud" class="drift-hud hidden">
+      <div class="drift-meter">
+        <div style="font-size: 11px; color: #ff007f;">NITRO BOOST [SPACE]</div>
+        <div class="nitro-bar-outer">
+          <div id="nitro-fill" class="nitro-bar-fill" style="width: 100%;"></div>
+        </div>
+        <div style="font-size: 11px; color: #00ff88;">SHIELD: <span id="drift-shield-text">OFF</span></div>
+      </div>
+
+      <div class="drift-center">
+        <div class="drift-speed"><span id="drift-speed-val">120</span> <small style="font-size: 12px;">MPH</small></div>
+        <div class="drift-combo" id="drift-combo-val">COMBO x1.0</div>
+      </div>
+
+      <div class="drift-score-box">
+        <div style="font-size: 11px; color: #8b9bb4;">DISTANCE SCORE</div>
+        <div style="font-size: 20px; font-weight: 900; color: #ffe600;" id="drift-score-val">0</div>
+      </div>
+    </div>
+
+    <!-- Touch Steer & Nitro Controls for Mobile -->
+    <div id="drift-touch" class="touch-steer-zone hidden">
+      <div style="display: flex; gap: 14px;">
+        <button id="btn-steer-left" class="touch-steer-btn">◀</button>
+        <button id="btn-steer-right" class="touch-steer-btn">▶</button>
+      </div>
+      <div>
+        <button id="btn-touch-nitro" class="touch-nitro-btn">NOS</button>
+      </div>
+    </div>
+
+    <!-- Main Menu Modal -->
+    <div id="screen-drift-menu" class="screen-modal active">
+      <div class="menu-card glass-panel" style="max-width: 580px;">
+        <div class="logo-box">
+          <div class="logo-sub">NEON HIGHWAY SURVIVOR</div>
+          <h1 class="glitch-title" data-text="CYBER DRIFT">CYBER DRIFT</h1>
+          <div class="neon-divider"></div>
+          <div class="game-tagline">WEAVE THROUGH TRAFFIC. PULL CLOSE CALLS. HIT THE NITRO.</div>
+        </div>
+
+        <div class="record-banner">
+          <div>HIGH DISTANCE: <span id="drift-high-score" class="accent-text">0</span> PTS</div>
+        </div>
+
+        <div class="instructions-box" style="grid-template-columns: 1fr;">
+          <div class="inst-col">
+            <div class="inst-title">CONTROLS</div>
+            <div><span class="key">A</span> / <span class="key">D</span> or <span class="key">◀</span> / <span class="key">▶</span> : Steer Vehicle</div>
+            <div><span class="key">SPACE</span> / <span class="key">W</span> : Activate Nitro Boost</div>
+            <div><span class="key">S</span> / <span class="key">SHIFT</span> : Drift Brake & Combo Multiplier</div>
+            <div>Near Misses reward bonus score multipliers!</div>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-drift-start" class="btn-primary">
+            <span class="btn-glow"></span>
+            <span class="btn-text">IGNITE ENGINE (SPACE / ENTER)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="screen-drift-gameover" class="screen-modal hidden">
+      <div class="gameover-card glass-panel">
+        <div class="gameover-skull">💥</div>
+        <h2 class="gameover-title">TOTAL WRECK</h2>
+        <div id="drift-new-record" class="new-record-badge hidden">🏆 NEW DISTANCE RECORD!</div>
+
+        <div class="after-action-report">
+          <div class="report-row">
+            <span>FINAL DISTANCE</span>
+            <span id="drift-final-score" class="report-val accent-text">0</span>
+          </div>
+          <div class="report-row">
+            <span>TOP SPEED</span>
+            <span id="drift-final-speed" class="report-val">0 MPH</span>
+          </div>
+          <div class="report-row">
+            <span>NEAR MISSES</span>
+            <span id="drift-final-nearmiss" class="report-val">0</span>
+          </div>
+          <div class="report-row">
+            <span>CYBER CHIPS COLLECTED</span>
+            <span id="drift-final-coins" class="report-val">0</span>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-drift-restart" class="btn-primary">RACE AGAIN (SPACE)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="games/drift.js"></script>
+  <script src="shared/arcade-nav.js"></script>
+</body>
+</html>

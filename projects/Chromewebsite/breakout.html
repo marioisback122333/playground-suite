@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Neon Breaker - synthwave brick-breaking arcade action." />
+  <title>NEON BREAKER // Arkanoid</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shared/arcade.css" />
+  <style>
+    #breakerCanvas { width: min(94vw, 900px); height: min(72vh, 600px); display: block; margin: 58px auto 0; background: #050816; border: 1px solid rgba(0,243,255,.35); box-shadow: 0 0 28px rgba(0,243,255,.12); }
+    .breaker-hud { position: fixed; top: 58px; left: 0; right: 0; display:flex; justify-content:space-between; padding: 8px max(20px, calc((100vw - 900px)/2)); color:#fff; font:700 14px Orbitron,sans-serif; pointer-events:none; }
+    .breaker-hud span { color:#ffe600; }
+  </style>
+</head>
+<body>
+  <div class="breaker-hud"><div>LIVES <span id="breakout-lives">3</span></div><div>LEVEL <span id="breakout-level">1</span></div><div>SCORE <span id="breakout-score">0</span></div></div>
+  <canvas id="breakerCanvas" aria-label="Neon Breaker game"></canvas>
+  <div id="breakout-menu" class="screen-modal active"><div class="menu-card glass-panel" style="max-width:580px">
+    <div class="logo-box"><div class="logo-sub">SYNTHWAVE BRICK BREAKER</div><h1 class="glitch-title" data-text="NEON BREAKER">NEON BREAKER</h1><div class="neon-divider"></div><div class="game-tagline">SMASH THE GRID. CATCH POWERUPS. KEEP THE BALL ALIVE.</div></div>
+    <div class="record-banner"><div>HIGH SCORE: <span id="breakout-high-score" class="accent-text">0</span> PTS</div></div>
+    <div class="instructions-box" style="grid-template-columns:1fr"><div class="inst-col"><div class="inst-title">CONTROLS</div><div><span class="key">MOUSE</span> / <span class="key">A D</span> / <span class="key">ARROWS</span> : Move Paddle</div><div><span class="key">SPACE</span> : Launch / Pause</div><div>Catch cyan power cells for multi-ball frenzy.</div></div></div>
+    <div class="menu-actions"><button id="breakout-start" class="btn-primary">START BREAKER (SPACE / ENTER)</button></div>
+  </div></div>
+  <div id="breakout-over" class="screen-modal hidden"><div class="gameover-card glass-panel"><div class="gameover-skull">🧱</div><h2 class="gameover-title">GRID COLLAPSED</h2><div class="after-action-report"><div class="report-row"><span>FINAL SCORE</span><span id="breakout-final" class="report-val accent-text">0</span></div><div class="report-row"><span>LEVEL</span><span id="breakout-final-level" class="report-val">1</span></div></div><div class="menu-actions"><button id="breakout-restart" class="btn-primary">BREAK AGAIN (SPACE)</button></div></div></div>
+  <script src="games/breakout.js"></script><script src="shared/arcade-nav.js"></script>
+</body>
+</html>

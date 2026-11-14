@@ -1,0 +1,17 @@
+.git
+.env*
+config.py
+cookies.txt
+credentials.json
+token.pickle
+rclone.conf
+*.session*
+accounts
+__pycache__
+.pytest_cache
+.venv
+downloads
+storage
+qBittorrent/data
+qBittorrent/config
+sabnzbd

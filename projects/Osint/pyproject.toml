@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osint-toolkit"
+version = "1.0.0"
+description = "A modular, high-performance Open Source Intelligence (OSINT) gathering framework and CLI"
+readme = "README.md"
+authors = [{ name = "Antigravity OSINT Team" }]
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Security",
+]
+dependencies = [
+    "rich>=12.0.0",
+    "dnspython>=2.0.0",
+    "cryptography>=3.0.0",
+    "phonenumbers>=8.0.0",
+    "exifread>=3.0.0",
+    "pypdf>=3.0.0",
+    "python-telegram-bot>=20.0",
+]
+
+[project.scripts]
+osint = "cli:main"
+vibe = "cli:main"
+animal-tinder = "animal_tinder.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "test_cli.py"]
+python_files = ["test_*.py"]

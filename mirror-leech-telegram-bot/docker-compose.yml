@@ -1,0 +1,60 @@
+services:
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: bgutil-provider
+    restart: always
+    network_mode: "host"
+
+  mltb:
+    build: .
+    container_name: mirror-leech-bot
+    command: bash start.sh
+    restart: always
+    network_mode: "host"
+    depends_on:
+      - bgutil-provider
+    volumes:
+      - .:/app/host:rw
+      - ${STORAGE_DIR:-../storage}:/storage:rw
+      - ${STORAGE_DIR:-../storage}:${WORKSPACE_DIR:-/workspaces/playground}/storage:rw
+      - ./config.py:/app/config.py
+      - ./bot:/app/bot
+      - ./yt_dlp_plugins:/app/yt_dlp_plugins:ro
+      - ./cookies.txt:/app/cookies.txt
+      - ./aria-nox-nzb.sh:/app/aria-nox-nzb.sh
+      - ./qBittorrent:/app/qBittorrent
+      - ../scripts:/app/scripts:ro
+      - ${JELLYFIN_CONFIG_DIR:-../jellyfin/config}:/jellyfin_config:rw
+      - /tmp/jellyfin/cache:/tmp/jellyfin/cache:rw
+      - bot_data:/app/accounts
+    environment:
+      - TZ=UTC
+      - CODESPACE_NAME=${CODESPACE_NAME}
+      - GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    user: "1000:1000"
+    restart: always
+    ports:
+      - "8096:8096"
+    volumes:
+      - ${JELLYFIN_CONFIG_DIR:-../jellyfin/config}:/config
+      - /tmp/jellyfin/cache:/cache
+      - ${STORAGE_DIR:-../storage}:/media
+    environment:
+      - TZ=UTC
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  bot_data:

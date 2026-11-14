@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Galaxy Invaders: Cyber Siege - Retro arcade bullet hell shoot em up." />
+  <meta name="theme-color" content="#070913" />
+  <title>GALAXY INVADERS // Cyber Siege</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shared/arcade.css" />
+  <style>
+    .invaders-hud {
+      position: absolute;
+      top: 54px;
+      left: 0;
+      width: 100%;
+      padding: 10px 24px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+      font-family: 'Orbitron', sans-serif;
+    }
+    .hud-box {
+      background: rgba(13, 17, 39, 0.75);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      padding: 6px 14px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="invadersCanvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="invaders-hud" class="invaders-hud hidden">
+      <div class="hud-box">
+        <div style="font-size: 11px; color: #ff007f;">VESSEL LIVES</div>
+        <div style="font-size: 18px; font-weight: 900; color: #ff007f;" id="invaders-lives-val">❤️❤️❤️</div>
+      </div>
+      <div class="hud-box" style="text-align: center;">
+        <div style="font-size: 11px; color: #00f3ff;">SIEGE WAVE</div>
+        <div style="font-size: 18px; font-weight: 900; color: #00f3ff;" id="invaders-wave-val">WAVE 1</div>
+      </div>
+      <div class="hud-box" style="text-align: right;">
+        <div style="font-size: 11px; color: #ffe600;">SCORE</div>
+        <div style="font-size: 18px; font-weight: 900; color: #ffe600;" id="invaders-score-val">0</div>
+      </div>
+    </div>
+
+    <!-- Start Modal -->
+    <div id="screen-invaders-menu" class="screen-modal active">
+      <div class="menu-card glass-panel" style="max-width: 580px;">
+        <div class="logo-box">
+          <div class="logo-sub">RETRO BULLET HELL</div>
+          <h1 class="glitch-title" data-text="GALAXY INVADERS">GALAXY INVADERS</h1>
+          <div class="neon-divider"></div>
+          <div class="game-tagline">DEFEND THE CYBER SECTOR FROM FORMATIONS OF DEEP SPACE DRONES.</div>
+        </div>
+
+        <div class="record-banner">
+          <div>HIGH SCORE: <span id="invaders-high-score" class="accent-text">0</span> PTS</div>
+        </div>
+
+        <div class="instructions-box" style="grid-template-columns: 1fr;">
+          <div class="inst-col">
+            <div class="inst-title">CONTROLS</div>
+            <div><span class="key">A</span> / <span class="key">D</span> or <span class="key">◀</span> / <span class="key">▶</span> : Move Gunship</div>
+            <div><span class="key">SPACE</span> / <span class="key">CLICK</span> : Fire Plasma Cannons (Auto-fires while holding)</div>
+            <div>Catch falling weapon powerups: Spread Shot, Rapid Plasma, Shields & EMPs!</div>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-invaders-start" class="btn-primary">LAUNCH GUNSHIP (SPACE / ENTER)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="screen-invaders-gameover" class="screen-modal hidden">
+      <div class="gameover-card glass-panel">
+        <div class="gameover-skull">👾</div>
+        <h2 class="gameover-title">SECTOR OVERRUN</h2>
+        <div id="invaders-new-record" class="new-record-badge hidden">🏆 NEW HIGH SCORE!</div>
+
+        <div class="after-action-report">
+          <div class="report-row">
+            <span>FINAL SCORE</span>
+            <span id="invaders-final-score" class="report-val accent-text">0</span>
+          </div>
+          <div class="report-row">
+            <span>WAVES CLEARED</span>
+            <span id="invaders-final-waves" class="report-val">0</span>
+          </div>
+          <div class="report-row">
+            <span>INVADERS PURGED</span>
+            <span id="invaders-final-kills" class="report-val">0</span>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-invaders-restart" class="btn-primary">DEFEND AGAIN (SPACE)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="games/invaders.js"></script>
+  <script src="shared/arcade-nav.js"></script>
+</body>
+</html>

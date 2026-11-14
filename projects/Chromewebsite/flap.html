@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Cyber Flap - one-tap neon flight through laser gates." /><title>CYBER FLAP // Drone Flyer</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" /><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="shared/arcade.css">
+  <style>#flapCanvas{display:block;width:min(94vw,700px);height:min(78vh,700px);margin:56px auto 0;background:#06091a;border:1px solid rgba(0,243,255,.4);box-shadow:0 0 30px rgba(0,243,255,.15)}.flap-hud{position:fixed;top:58px;left:0;right:0;text-align:center;color:#fff;font:700 15px Orbitron,sans-serif;pointer-events:none}.flap-hud span{color:#ffe600}</style>
+</head>
+<body><div class="flap-hud">GATES CLEARED <span id="flap-score">0</span> · BEST <span id="flap-best">0</span></div><canvas id="flapCanvas" aria-label="Cyber Flap game"></canvas>
+<div id="flap-menu" class="screen-modal active"><div class="menu-card glass-panel" style="max-width:580px"><div class="logo-box"><div class="logo-sub">ONE-TAP DRONE FLYER</div><h1 class="glitch-title" data-text="CYBER FLAP">CYBER FLAP</h1><div class="neon-divider"></div><div class="game-tagline">THRUST THROUGH THE LASER GRID. NEVER TOUCH THE WALLS.</div></div><div class="record-banner"><div>HIGH SCORE: <span id="flap-high-score" class="accent-text">0</span></div></div><div class="instructions-box" style="grid-template-columns:1fr"><div class="inst-col"><div class="inst-title">CONTROLS</div><div><span class="key">SPACE</span> / <span class="key">CLICK</span> / <span class="key">TOUCH</span> : Thrust Up</div><div>Time your taps through the moving neon gates.</div></div></div><div class="menu-actions"><button id="flap-start" class="btn-primary">LAUNCH DRONE (SPACE / ENTER)</button></div></div></div>
+<div id="flap-over" class="screen-modal hidden"><div class="gameover-card glass-panel"><div class="gameover-skull">🚀</div><h2 class="gameover-title">SIGNAL LOST</h2><div class="after-action-report"><div class="report-row"><span>GATES CLEARED</span><span id="flap-final" class="report-val accent-text">0</span></div></div><div class="menu-actions"><button id="flap-restart" class="btn-primary">FLY AGAIN (SPACE)</button></div></div></div>
+<script src="games/flap.js"></script><script src="shared/arcade-nav.js"></script></body></html>

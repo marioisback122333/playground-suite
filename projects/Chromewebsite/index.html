@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Chroma Survivor: Cyber Havoc - An addictive fast-paced retro sci-fi survival roguelite game." />
+  <meta name="theme-color" content="#070913" />
+  <title>CHROMA SURVIVOR // Cyber Havoc</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shared/arcade.css" />
+</head>
+<body>
+  <div id="game-container">
+    <!-- Canvas for 60FPS Game Loop -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top In-Game HUD -->
+    <div id="hud" class="hud-layer hidden">
+      <!-- Top Bar: XP Progress -->
+      <div class="xp-container">
+        <div class="level-badge">LV <span id="hud-level">1</span></div>
+        <div class="xp-bar-outer">
+          <div id="hud-xp-fill" class="xp-bar-fill" style="width: 0%;"></div>
+        </div>
+        <div class="xp-text"><span id="hud-xp-curr">0</span> / <span id="hud-xp-next">100</span> XP</div>
+      </div>
+
+      <!-- Stats Bar -->
+      <div class="stats-row">
+        <!-- HP and Shield -->
+        <div class="vital-bars">
+          <div class="hp-bar-outer" title="Hull Integrity">
+            <div id="hud-hp-fill" class="hp-bar-fill" style="width: 100%;"></div>
+            <span class="bar-label">HP <span id="hud-hp-text">100/100</span></span>
+          </div>
+          <div class="shield-bar-outer" id="hud-shield-container" title="Energy Barrier">
+            <div id="hud-shield-fill" class="shield-bar-fill" style="width: 0%;"></div>
+            <span class="bar-label">SHIELD <span id="hud-shield-text">0</span></span>
+          </div>
+        </div>
+
+        <!-- Timer & Score -->
+        <div class="center-telemetry">
+          <div class="survival-timer" id="hud-timer">00:00</div>
+          <div class="score-display">SCORE: <span id="hud-score">0</span></div>
+        </div>
+
+        <!-- Secondary telemetry & controls -->
+        <div class="telemetry-right">
+          <div class="telemetry-item">
+            <span class="telemetry-icon">💀</span>
+            <span id="hud-kills">0</span>
+          </div>
+          <div class="telemetry-item">
+            <span class="telemetry-icon">⚡</span>
+            <span id="hud-multiplier">x1.0</span>
+          </div>
+          <button id="btn-pause-toggle" class="btn-icon" title="Pause Game (ESC / P)">⏸</button>
+        </div>
+      </div>
+
+      <!-- Active Weapons & Upgrades Ribbon -->
+      <div id="hud-loadout" class="loadout-ribbon"></div>
+
+      <!-- Boss Warning Banner -->
+      <div id="boss-warning" class="boss-banner hidden">
+        <div class="glitch-text" data-text="WARNING: TITAN CLASS THREAT DETECTED">
+          ⚠️ WARNING: TITAN CLASS THREAT DETECTED ⚠️
+        </div>
+        <div class="boss-hp-container">
+          <div class="boss-hp-label" id="boss-name">APEX OVERLORD</div>
+          <div class="boss-hp-outer">
+            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating In-game Alert Banner -->
+      <div id="game-toast" class="toast-banner hidden"></div>
+    </div>
+
+    <!-- Mobile Virtual Touch Controls -->
+    <div id="touch-controls" class="touch-layer hidden">
+      <div id="touch-joystick-zone" class="joystick-zone">
+        <div id="touch-joystick-base" class="joystick-base">
+          <div id="touch-joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-dash-btn" class="touch-action-btn">
+          <span>DASH</span>
+          <div class="dash-cooldown-overlay" id="touch-dash-cooldown"></div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Start / Main Menu Screen -->
+    <div id="screen-main-menu" class="screen-modal active">
+      <div class="menu-card glass-panel">
+        <div class="logo-box">
+          <div class="logo-sub">ROGUE-LITE SURVIVOR // PROTOTYPE</div>
+          <h1 class="glitch-title" data-text="CHROMA SURVIVOR">CHROMA SURVIVOR</h1>
+          <div class="neon-divider"></div>
+          <div class="game-tagline">SURVIVE THE CYBERNETIC HORDE. UPGRADE. DOMINATE.</div>
+        </div>
+
+        <!-- High Score Banner -->
+        <div class="record-banner">
+          <div>TOP RECORD: <span id="menu-high-score" class="accent-text">0</span> PTS</div>
+          <div>LONGEST RUN: <span id="menu-best-time" class="accent-text">00:00</span></div>
+        </div>
+
+        <!-- Ship Selection Carousel -->
+        <div class="ship-select-section">
+          <h3>SELECT COMBAT VESSEL</h3>
+          <div class="ship-cards-row" id="ship-selection-list">
+            <!-- Dynamically populated ship cards -->
+          </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="menu-actions">
+          <button id="btn-start-game" class="btn-primary">
+            <span class="btn-glow"></span>
+            <span class="btn-text">INITIALIZE COMBAT (SPACE / ENTER)</span>
+          </button>
+        </div>
+
+        <!-- Quick Instructions & Settings -->
+        <div class="instructions-box">
+          <div class="inst-col">
+            <div class="inst-title">DESKTOP</div>
+            <div><span class="key">WASD</span> / <span class="key">ARROWS</span> : Move</div>
+            <div><span class="key">MOUSE</span> : Aim Cannons</div>
+            <div><span class="key">SPACE</span> / <span class="key">SHIFT</span> : Dash</div>
+            <div><span class="key">P</span> / <span class="key">ESC</span> : Pause</div>
+          </div>
+          <div class="inst-col">
+            <div class="inst-title">MOBILE / TOUCH</div>
+            <div>Left Thumb : Move Joystick</div>
+            <div>Right Thumb : Dash Button</div>
+            <div>Cannons : Auto-target nearest threat</div>
+          </div>
+          <div class="inst-col audio-toggle-col">
+            <div class="inst-title">AUDIO SETTINGS</div>
+            <label class="toggle-control">
+              <input type="checkbox" id="chk-audio" checked />
+              <span>SFX Audio</span>
+            </label>
+            <label class="toggle-control">
+              <input type="checkbox" id="chk-music" checked />
+              <span>Synthwave BGM</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level-Up Modal Overlay -->
+    <div id="screen-levelup" class="screen-modal hidden">
+      <div class="levelup-card glass-panel">
+        <div class="levelup-header">
+          <div class="levelup-tag">CORE UPGRADE READY</div>
+          <h2>SYSTEM OVERCLOCK</h2>
+          <p>Select a cybernetic upgrade to augment your combat chassis:</p>
+        </div>
+
+        <div class="upgrade-choices-grid" id="upgrade-choices-container">
+          <!-- 3 Upgrade Cards Injected dynamically -->
+        </div>
+
+        <div class="levelup-footer">
+          Press <span class="key">1</span>, <span class="key">2</span>, or <span class="key">3</span> to choose immediately
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Menu Modal -->
+    <div id="screen-pause" class="screen-modal hidden">
+      <div class="pause-card glass-panel">
+        <h2>TACTICAL PAUSE</h2>
+        <div class="neon-divider"></div>
+
+        <div class="pause-stats-summary">
+          <div>Time Elapsed: <span id="pause-timer">00:00</span></div>
+          <div>Kills: <span id="pause-kills">0</span></div>
+          <div>Current Score: <span id="pause-score">0</span></div>
+        </div>
+
+        <div class="pause-loadout-preview">
+          <h4>INSTALLED AUGMENTATIONS</h4>
+          <div id="pause-loadout-list" class="loadout-grid"></div>
+        </div>
+
+        <div class="pause-actions">
+          <button id="btn-resume-game" class="btn-primary">RESUME MISSION</button>
+          <div class="pause-toggles">
+            <label class="toggle-control">
+              <input type="checkbox" id="chk-pause-sfx" checked />
+              <span>SFX</span>
+            </label>
+            <label class="toggle-control">
+              <input type="checkbox" id="chk-pause-music" checked />
+              <span>Synthwave BGM</span>
+            </label>
+            <label class="toggle-control">
+              <input type="checkbox" id="chk-autoaim" />
+              <span>Auto-Aim Mode</span>
+            </label>
+          </div>
+          <button id="btn-restart-game" class="btn-danger">ABORT & RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Screen Modal -->
+    <div id="screen-gameover" class="screen-modal hidden">
+      <div class="gameover-card glass-panel">
+        <div class="gameover-skull">💀</div>
+        <h2 class="gameover-title">VESSEL DESTROYED</h2>
+        <div id="new-record-alert" class="new-record-badge hidden">🏆 NEW RECORD SCORE!</div>
+
+        <div class="after-action-report">
+          <div class="report-row">
+            <span>FINAL SCORE</span>
+            <span id="go-score" class="report-val accent-text">0</span>
+          </div>
+          <div class="report-row">
+            <span>TIME SURVIVED</span>
+            <span id="go-time" class="report-val">00:00</span>
+          </div>
+          <div class="report-row">
+            <span>VESSEL LEVEL</span>
+            <span id="go-level" class="report-val">1</span>
+          </div>
+          <div class="report-row">
+            <span>ENEMIES PURGED</span>
+            <span id="go-kills" class="report-val">0</span>
+          </div>
+          <div class="report-row">
+            <span>TITANS DEFEATED</span>
+            <span id="go-bosses" class="report-val">0</span>
+          </div>
+          <div class="report-row">
+            <span>TOTAL DAMAGE DEALT</span>
+            <span id="go-damage" class="report-val">0</span>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-play-again" class="btn-primary">
+            <span class="btn-glow"></span>
+            <span class="btn-text">DEPLOY AGAIN (SPACE)</span>
+          </button>
+          <button id="btn-return-menu" class="btn-secondary">RETURN TO HANGAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio and Game Logic Scripts -->
+  <script src="game.js"></script>
+  <script src="shared/arcade-nav.js"></script>
+</body>
+</html>

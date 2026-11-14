@@ -1,0 +1,7 @@
+# Gitignore
+.env
+__pycache__/
+node_modules/
+*.session
+*.session-journal
+*.log

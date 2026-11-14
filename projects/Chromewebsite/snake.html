@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Cyber Snake 360 - Smooth fluid 360-degree analog neon snake arena." />
+  <meta name="theme-color" content="#070913" />
+  <title>CYBER SNAKE 360 // Neon Arena</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shared/arcade.css" />
+  <style>
+    .snake-hud {
+      position: absolute;
+      top: 54px;
+      left: 0;
+      width: 100%;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+      font-family: 'Orbitron', sans-serif;
+    }
+    .snake-telemetry {
+      background: rgba(13, 17, 39, 0.75);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      padding: 8px 14px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="snakeCanvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="snake-hud" class="snake-hud hidden">
+      <div class="snake-telemetry">
+        <div style="font-size: 11px; color: #8b9bb4;">CYBER LENGTH</div>
+        <div style="font-size: 20px; font-weight: 900; color: #00ff88;" id="snake-length-val">10</div>
+      </div>
+      <div class="snake-telemetry" style="text-align: center;">
+        <div style="font-size: 11px; color: #ffe600;">BOOST ENERGY</div>
+        <div style="font-size: 16px; font-weight: 900; color: #00f3ff;" id="snake-boost-val">100%</div>
+      </div>
+      <div class="snake-telemetry" style="text-align: right;">
+        <div style="font-size: 11px; color: #8b9bb4;">SCORE</div>
+        <div style="font-size: 20px; font-weight: 900; color: #ffe600;" id="snake-score-val">0</div>
+      </div>
+    </div>
+
+    <!-- Start Modal -->
+    <div id="screen-snake-menu" class="screen-modal active">
+      <div class="menu-card glass-panel" style="max-width: 580px;">
+        <div class="logo-box">
+          <div class="logo-sub">ANALOG NEON ARENA</div>
+          <h1 class="glitch-title" data-text="CYBER SNAKE 360">CYBER SNAKE 360</h1>
+          <div class="neon-divider"></div>
+          <div class="game-tagline">360° FLUID MOVEMENT. CONSUME DATA ORBS. CUT OFF ENEMY WORMS.</div>
+        </div>
+
+        <div class="record-banner">
+          <div>HIGH SCORE: <span id="snake-high-score" class="accent-text">0</span> PTS</div>
+        </div>
+
+        <div class="instructions-box" style="grid-template-columns: 1fr;">
+          <div class="inst-col">
+            <div class="inst-title">CONTROLS</div>
+            <div><span class="key">MOUSE</span> or <span class="key">TOUCH DRAG</span> : Steer Snake</div>
+            <div><span class="key">A</span> / <span class="key">D</span> or <span class="key">◀</span> / <span class="key">▶</span> : Turn Left / Right</div>
+            <div><span class="key">SPACE</span> / <span class="key">CLICK</span> : Turbo Boost (burns length)</div>
+            <div>Trick enemy neon worms into hitting your body to harvest massive energy!</div>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-snake-start" class="btn-primary">
+            <span class="btn-glow"></span>
+            <span class="btn-text">ENTER ARENA (SPACE / ENTER)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="screen-snake-gameover" class="screen-modal hidden">
+      <div class="gameover-card glass-panel">
+        <div class="gameover-skull">💀</div>
+        <h2 class="gameover-title">GRID COLLISION</h2>
+        <div id="snake-new-record" class="new-record-badge hidden">🏆 NEW RECORD!</div>
+
+        <div class="after-action-report">
+          <div class="report-row">
+            <span>FINAL SCORE</span>
+            <span id="snake-final-score" class="report-val accent-text">0</span>
+          </div>
+          <div class="report-row">
+            <span>MAX LENGTH REACHED</span>
+            <span id="snake-final-length" class="report-val">0</span>
+          </div>
+          <div class="report-row">
+            <span>ENEMY WORMS DESTROYED</span>
+            <span id="snake-final-kills" class="report-val">0</span>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-snake-restart" class="btn-primary">DEPLOY AGAIN (SPACE)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="games/snake.js"></script>
+  <script src="shared/arcade-nav.js"></script>
+</body>
+</html>

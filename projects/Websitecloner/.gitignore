@@ -1,0 +1,11 @@
+# Gitignore
+.env
+__pycache__/
+node_modules/
+.pytest_cache/
+*.pyc
+
+# Cloned snapshot projects data
+data/snapshots/*
+!data/snapshots/.gitkeep
+

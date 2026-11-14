@@ -1,0 +1,141 @@
+# Playground Suite: setup and Codespace migration
+
+[![Create Codespace](https://github.com/codespaces/badge.svg)](https://codespaces.new/marioisback122333/playground-suite)
+
+Stop the old Codespace in GitHub, then click **Create Codespace** above. Dependencies
+install and configured services start automatically. Open apps from the **Ports**
+panel; no terminal commands are needed. Saved credentials are imported from the
+repository-scoped `PLAYGROUND_SUITE_BOOTSTRAP` Codespaces secret. Expired bot
+interfaces stay disabled. This transfers committed code and saved configuration;
+media files, Telegram sessions, and runtime databases still use the encrypted
+migration archive. Changes made later must be committed and pushed using the
+Source Control interface before opening another Codespace.
+
+
+Requires Linux, Python 3.12+, Node 22+, Docker Compose v2 and OpenSSL. The supplied
+Codespace configuration installs these tools. Ports are private by default.
+
+## One setup command
+
+```bash
+./setup.sh setup --start
+```
+
+This prompts for each service's credentials, keeps the saved value when you press
+Enter, installs Python dependencies into separate virtual environments, builds the
+React frontend and media image, then starts services. Missing required credentials
+are reported and that service is skipped. A rejected Telegram token is an error;
+replace it with `./setup.sh configure SERVICE`. Rejected interfaces are recorded
+as disabled in `.suite/disabled.json`; entering a replacement token re-enables them. Bot tokens must be different for
+each polling bot. Rejected tokens must be replaced before those Telegram services
+can start; web services can be started independently. Stop the old Codespace before reusing its tokens in a new one.
+
+Credentials are stored in `.suite/credentials.json` with mode 600 and are never
+included in Git. On the first run in an existing workspace, the tool imports local
+`.env` files, the media bot's Python constants, and forwarder configuration without
+executing the old Python config. `--non-interactive` keeps saved/imported values.
+To replace a value, run `configure SERVICE`; input is hidden. The tool can also
+read per-service environment overrides such as `VIBECODER_VIBE_BOT_TOKEN` or
+`FORWARDER_TELEGRAM_API_ID`.
+
+The archiver dashboard uses username `admin`; its generated `ADMIN_PASSWORD` is
+in the private credentials file. Archived sites remain shareable; keep their port
+private unless you intend to share them. No public tunnel is created automatically.
+
+```bash
+./setup.sh list
+./setup.sh check                  # dependency, Python syntax, frontend build checks
+./setup.sh status
+./setup.sh start arcade animal-api animal-web
+./setup.sh stop arcade animal-api animal-web
+```
+
+Logs live in `.suite/SERVICE.log`. Process status and syntax checks do not prove
+Telegram, Drive, MEGA, or other account integrations work. Optional CLI coding
+engines (Aider/Copilot/Antigravity) need separate installation and account login;
+the installer does not claim they are available. OSINT CLI: use
+`projects/Osint/.venv/bin/python projects/Osint/cli.py --help`.
+
+| Service | Local port | Purpose |
+|---|---:|---|
+| vibecoder | — | Coding control bot |
+| archiver | 8101 | Website archive dashboard/API |
+| archiver-bot | — | Archive Telegram interface |
+| arcade | 8102 | Seven browser games |
+| forwarder | — | Telegram message forwarding |
+| links-web | 8103 | Link resolver web/API |
+| links-bot | — | Link resolver Telegram interface |
+| osint-bot | — | OSINT Telegram interface and CLI dependencies |
+| animal-api | 8104 | Animal matching backend |
+| animal-web | 8105 | Animal frontend demo; backend integration remains future work |
+| demo | 8106 | FastAPI smoke-test app |
+| media | 8096 | Mirror/leech bot and Jellyfin |
+
+## Move to another Codespace
+
+1. Stop suite services (`./setup.sh stop`) and stop any legacy watchdogs/bots before
+   migration. The new tool manages only processes it started. Pending downloads
+   and transcodes should be allowed to finish or stopped first. Do not run the
+   same bot token in two Codespaces.
+2. Create an encrypted backup and remember its passphrase:
+
+   ```bash
+   ./setup.sh backup /tmp/playground-migration.enc
+   # Optional: also include saved media (needs substantially more disk space).
+   ./setup.sh backup /tmp/playground-with-media.enc --include-media
+   ```
+
+3. Download the `.enc` file to your computer, create a Codespace from this private
+   repository, then upload it to the new Codespace.
+4. Restore before starting services:
+
+   ```bash
+   ./setup.sh restore /tmp/playground-migration.enc --overwrite
+   ./setup.sh setup --non-interactive
+   ./setup.sh check
+   ./setup.sh start
+   ```
+
+`--overwrite` replaces existing files; use it only in the new or stopped workspace.
+The backup includes local source, credentials, session files, service configuration,
+queue state, and a consistent SQLite snapshot of each database. Default backups
+exclude saved media; `--include-media` includes `storage/jellyfin` and
+`storage/permanent`. Both modes exclude active downloads, caches, dependencies,
+Git histories, old backups, PID files and logs. Docker named volumes, external
+account storage, and credentials outside the workspace are not backed up.
+
+Restoration also rebases saved project and queue paths to the new workspace root.
+
+The archive uses AES-256-CBC, PBKDF2 and a separate HMAC-SHA256 integrity check.
+Wrong passphrases or tampering are rejected before extraction, and archive paths
+cannot escape the destination. Keep backups outside Git. SQLite snapshots are
+consistent individually; stopping services is necessary for cross-service state
+consistency. The backup is not a replacement for verifying provider account access.
+
+## Existing credentials and security
+
+Some old credentials may have expired. The startup preflight checks a configured
+Telegram token using `getMe` and stops on rejection without printing the token.
+It does not verify every optional provider account. Rotate any credentials that
+were previously committed: the new source-only repository does not erase secrets
+from the original repository's history.
+
+The media stack uses host networking to preserve its localhost service integrations.
+Stop the previous media stack first. Jellyfin is bound to loopback. The new Compose
+project does not replace the old running containers automatically. Media runtime
+state stays on disk/container volumes as configured; back up before rebuilding.
+
+Legacy scripts are retained in the original workspace. In the clean repository,
+`install.sh`, `setup_codespace.sh`, and `transport.sh` delegate to the suite command.
+
+## Publish the prepared repository
+
+If the Codespace integration token cannot create repositories, run
+`./publish_repo.sh` from the clean source repository. It opens GitHub device login
+when needed, uses that explicit account to create a private `playground-suite`
+repository, and pushes the committed source. It refuses to replace an existing
+remote or publish uncommitted changes. The original workspace has a Git history
+containing credentials; publish the prepared clean repository instead.
+
+CI configuration is supplied at `ci/suite.yml`. Activating GitHub Actions requires
+placing it in `.github/workflows/` with an account/token that has workflow permission.

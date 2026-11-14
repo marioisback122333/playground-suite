@@ -1,0 +1,57 @@
+{
+  "name": "Playground Suite",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "python3 tools/codespace_boot.py prepare",
+  "forwardPorts": [
+    8101,
+    8102,
+    8103,
+    8104,
+    8105,
+    8106,
+    8096
+  ],
+  "portsAttributes": {
+    "8101": {
+      "label": "Website archiver",
+      "visibility": "private"
+    },
+    "8102": {
+      "label": "Arcade",
+      "visibility": "private"
+    },
+    "8103": {
+      "label": "Link resolver",
+      "visibility": "private"
+    },
+    "8104": {
+      "label": "Animal API",
+      "visibility": "private"
+    },
+    "8105": {
+      "label": "Animal frontend",
+      "visibility": "private"
+    },
+    "8106": {
+      "label": "Demo API",
+      "visibility": "private"
+    },
+    "8096": {
+      "label": "Jellyfin",
+      "visibility": "private"
+    }
+  },
+  "postStartCommand": "python3 tools/codespace_boot.py start",
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb",
+    "storage": "32gb"
+  }
+}

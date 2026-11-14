@@ -1,0 +1,41 @@
+name: playground-suite
+services:
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider@sha256:ed86b6fdd5e430ddd7c8ce1adb55e1ab54db7c7dbc1bcbf3a82454a85b971164
+    restart: unless-stopped
+    network_mode: host
+  media-bot:
+    build: ./mirror-leech-telegram-bot
+    command: bash /suite/media_entrypoint.sh
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
+    volumes:
+      - ./mirror-leech-telegram-bot/config.py:/app/config.py:ro
+      - ./mirror-leech-telegram-bot/cookies.txt:/app/cookies.txt
+      - ./mirror-leech-telegram-bot/rclone.conf:/app/rclone.conf
+      - ./mirror-leech-telegram-bot/credentials.json:/app/credentials.json
+      - ./mirror-leech-telegram-bot/token.pickle:/app/token.pickle
+      - ./storage:/storage
+      - ./tools:/suite:ro
+      - ./mirror-leech-telegram-bot/qBittorrent:/app/qBittorrent
+      - ./mirror-leech-telegram-bot/sabnzbd:/app/sabnzbd
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f '^python3 -m bot$' >/dev/null && curl -fsS http://127.0.0.1:8090/api/v2/app/version >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+  jellyfin:
+    image: jellyfin/jellyfin@sha256:baba630419915985442f315f08b0cf46d9f4c8a0cc4bd38e94a6d35751dd5ef5
+    restart: unless-stopped
+    ports: ["127.0.0.1:8096:8096"]
+    volumes:
+      - ./jellyfin/config:/config
+      - ./storage:/media
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8096/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
