@@ -190,3 +190,11 @@ from Git. Redaction is best-effort; review exported logs before sharing.
 Selected projects: VibeCoder (with manager), Mirror-Leech, Jellyfin, Websitecloner, Bypass Link Bot, Googletransfer and OSINT. The independent demo, arcade and animal matching projects were removed.
 
 Websitecloner now opens toolbar-free previews by default. Runtime resources using original root paths (such as MathJax bundles) are routed into the referring snapshot. The original content is not stripped of formatting syntax. Existing captures can benefit when viewed through the running archiver; a ZIP still needs every runtime asset downloaded before it can work fully offline. Browser applications requiring live APIs or login cannot be guaranteed identical offline.
+
+Temporary Cloudflare access can be started manually with
+`python tools/temporary_web.py start` and stopped with
+`python tools/temporary_web.py stop` (requires `cloudflared`). The password-gated
+links last at most one hour and are not enabled automatically. The gateway
+preserves the public browser origin so dynamic snapshot resources such as
+MathJax resolve correctly. Username is `admin`; the password is kept in the
+private `.suite/temporary-web-password.txt` file.

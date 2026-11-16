@@ -146,6 +146,14 @@ def env_for(name):
     env['HOST'] = '127.0.0.1'
     if name == 'archiver-bot': env['PORT'] = '8101'
     if SERVICES[name][3]: env['PORT'] = str(SERVICES[name][3])
+    tunnel_file = STATE/'temporary-tunnels.json'
+    if name in ('archiver','archiver-bot') and tunnel_file.exists():
+        try:
+            tunnel = json.loads(tunnel_file.read_text()).get('archiver',{})
+            if tunnel.get('expires',0)>time.time():
+                env['PUBLIC_BASE_URL'] = tunnel['url']
+        except (ValueError,KeyError):
+            pass
     env['WORKSPACE_DIR'] = str(ROOT)
     env['ANIMAL_TINDER_STORAGE'] = str(STATE/'animal-tinder.json')
     return env
