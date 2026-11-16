@@ -200,3 +200,19 @@ MathJax resolve correctly. Username is `admin`; the password is kept in the
 private `.suite/temporary-web-password.txt` file.
 
 Mirror-leech resource tuning, restart behavior and audit limitations are documented in [MIRROR_LEECH_OPERATIONS.md](MIRROR_LEECH_OPERATIONS.md).
+
+### Paste a link to choose an action
+
+In an authorized mirror-leech bot chat, paste an HTTP(S) URL, `www` link or magnet
+link without a command. Clickable text links and URLs in captions are supported.
+The bot displays up to five unique link cards per message. Each card offers
+provider-specific actions plus mirroring to the configured default destination.
+Examples include Drive preview/clone/count, video/audio downloads, torrent file
+selection, gallery download, Telegram upload and Jellyfin storage. These are
+supported choices, not a guarantee that every URL/provider is downloadable;
+accounts, credentials, subscription limits and provider restrictions still apply.
+
+Pasting does not start a transfer. Only the original sender can use the card in
+its original chat; menus expire after 15 minutes and transfer choices are consumed
+once. Commands retain their existing behavior. `/tip <url>` or replying `/tip` to
+a link is available as an explicit alternative.

@@ -1,4 +1,7 @@
 import re
+from html import escape
+from copy import copy
+from time import monotonic
 from urllib.parse import urlparse
 from secrets import token_hex
 from pyrogram.filters import regex
@@ -174,37 +177,71 @@ DOMAIN_INFO = {
 }
 
 
+def extract_pasted_links(message):
+    text = message.text or message.caption or ""
+    if text.lstrip().startswith("/"):
+        return []
+    candidates = []
+    for entity in (getattr(message, "entities", None) or getattr(message, "caption_entities", None) or []):
+        if getattr(entity, "url", None):
+            candidates.append(entity.url)
+        elif str(getattr(getattr(entity, "type", None), "value", "")).lower() == "url":
+            raw = text.encode("utf-16-le")
+            candidates.append(raw[entity.offset*2:(entity.offset+entity.length)*2].decode("utf-16-le"))
+    candidates.extend(re.findall(r"(?:https?://|magnet:\?|www\.)[^\s<>]+", text, re.I))
+    links = []
+    for url in candidates:
+        url = url.strip().rstrip(".,")
+        if re.search(r"\s", url) or urlparse(url).scheme.lower() not in ("", "http", "https", "magnet"):
+            continue
+        for closing, opening in [("(", ")"), ("[", "]")]:
+            while url.endswith(opening) and url.count(opening) > url.count(closing):
+                url = url[:-1]
+        if not url.lower().startswith(("https://", "http://", "magnet:?")):
+            url = "https://" + url
+        parsed = urlparse(url)
+        if (parsed.scheme in ("http", "https") and parsed.hostname) or url.lower().startswith("magnet:?"):
+            if url not in links: links.append(url)
+    return links
+
+
 def detect_domain_key(url):
-    lower = url.lower()
-    if lower.startswith("magnet:?") or ".torrent" in lower:
+    if url.lower().startswith("magnet:?"):
         return "torrent"
-    if ".nzb" in lower:
-        return "usenet"
-    if "mega.nz" in lower or "mega.co.nz" in lower:
-        return "mega"
-    if "youtube.com" in lower or "youtu.be" in lower:
-        return "youtube"
-    if "drive.google.com" in lower:
-        return "gdrive"
-    if "t.me/" in lower or "telegram.me/" in lower:
-        return "telegram"
-    if any(s in lower for s in ["instagram.com", "twitter.com", "x.com", "reddit.com", "tiktok.com", "pinterest.com", "pixiv.net"]):
-        return "social"
-    if any(s in lower for s in ["mediafire.com", "gofile.io", "buzzheavier.com", "pixeldrain.com", "1fichier.com", "terabox.com", "1024tera.com", "krakenfiles.com", "fastupload.io"]):
-        return "cloud_host"
-    if re.search(r"\.(mkv|mp4|webm|avi|mov|flv|ts|m4v|wmv)(\?.*)?$", lower):
-        return "video_direct"
+    parsed = urlparse(url if "://" in url else "https://" + url)
+    host = (parsed.hostname or "").lower()
+    path = parsed.path.lower()
+    def domain(*names):
+        return any(host == name or host.endswith("." + name) for name in names)
+    if path.endswith(".torrent"): return "torrent"
+    if path.endswith(".nzb"): return "usenet"
+    if domain("mega.nz", "mega.co.nz"): return "mega"
+    if domain("youtube.com", "youtu.be"): return "youtube"
+    if domain("drive.google.com", "docs.google.com", "drive.usercontent.google.com"): return "gdrive"
+    if domain("t.me", "telegram.me"): return "telegram"
+    if domain("instagram.com", "twitter.com", "x.com", "reddit.com", "tiktok.com", "pinterest.com", "pixiv.net"): return "social"
+    if domain("mediafire.com", "gofile.io", "buzzheavier.com", "pixeldrain.com", "1fichier.com", "terabox.com", "1024tera.com", "krakenfiles.com", "fastupload.io"): return "cloud_host"
+    if re.search(r"\.(mkv|mp4|webm|avi|mov|flv|ts|m4v|wmv)$", path): return "video_direct"
     return "generic"
+
+
+def prune_tip_sessions():
+    now = monotonic()
+    for sid, session in list(TIP_SESSIONS.items()):
+        if session.get("expires", 0) <= now:
+            TIP_SESSIONS.pop(sid, None)
+    while len(TIP_SESSIONS) >= 1000:
+        TIP_SESSIONS.pop(next(iter(TIP_SESSIONS)))
 
 
 def build_tip_message(url, domain_key, session_id, auto_extract=False):
     info = DOMAIN_INFO.get(domain_key, DOMAIN_INFO["generic"])
     parsed = urlparse(url) if url.startswith("http") else None
-    domain_host = parsed.netloc if parsed and parsed.netloc else "Link"
+    domain_host = escape(parsed.hostname or "Link") if parsed else "Magnet"
 
     cmds_str = ""
     for _, cmd, desc in info["commands"]:
-        cmds_str += f"├ <code>{cmd}</code>\n│  ↳ <i>{desc}</i>\n"
+        cmds_str += f"├ <code>{escape(cmd)}</code>\n│  ↳ <i>{desc}</i>\n"
 
     tags_str = " ╎ ".join(f"<code>{t}</code>" for t in info["tags"])
     ext_badge = "ON ✅" if auto_extract else "OFF ⬜"
@@ -222,29 +259,41 @@ def build_tip_message(url, domain_key, session_id, auto_extract=False):
         f"│ 📦 <b>Auto-Extract (-e):</b> <code>{ext_badge}</code>\n"
         f"│ 🏷️ <b>TAGS:</b> {tags_str}\n"
         f"╰────────────────────────\n\n"
-        f"👇 <i>Tap a button below to launch immediately:</i>"
+        f"👇 <i>Choose an action. Transfers start only after your selection.</i>\n"
+        f"<i>Cloud destinations need configured accounts. This menu expires in 15 minutes.</i>"
     )
 
     buttons = ButtonMaker()
     buttons.data_button(f"📦 Extract: {ext_badge}", f"ltip_ext_{session_id}")
     for label, action in info["buttons"]:
         buttons.data_button(label, f"ltip_{action}_{session_id}")
+    buttons.data_button("🗂 Mirror · default destination", f"ltip_mirror_{session_id}")
+    if domain_key == "gdrive":
+        buttons.data_button("📊 Count files", f"ltip_count_{session_id}")
     buttons.data_button("❌ Dismiss", f"ltip_cancel_{session_id}")
     return msg, buttons.build_menu(2)
 
 
 @new_task
 async def send_link_tip(client, message, target_url):
+    if not message.from_user or getattr(message.from_user, "is_bot", False):
+        return
+    prune_tip_sessions()
     domain_key = detect_domain_key(target_url)
-    session_id = token_hex(4)
+    session_id = token_hex(8)
     TIP_SESSIONS[session_id] = {
         "url": target_url,
         "user_id": message.from_user.id if message.from_user else 0,
         "domain_key": domain_key,
         "auto_extract": False,
+        "expires": monotonic() + 900,
+        "chat_id": message.chat.id,
+        "message": message,
     }
     msg_text, reply_markup = build_tip_message(target_url, domain_key, session_id, auto_extract=False)
-    await send_message(message, msg_text, buttons=reply_markup)
+    result = await send_message(message, msg_text, buttons=reply_markup)
+    if session_id in TIP_SESSIONS:
+        TIP_SESSIONS[session_id]["menu_id"] = getattr(result, "id", None)
 
 
 @new_task
@@ -256,12 +305,11 @@ async def auto_link_tip_listener(client, message):
     if sender and getattr(sender, "is_bot", False):
         return
 
-    m = re.search(r"(https?://[^\s]+|magnet:\?[^\s]+)", text)
-    if not m:
-        return
-
-    target_url = m.group(0).strip()
-    await send_link_tip(client, message, target_url)
+    links = extract_pasted_links(message)
+    for url in links[:5]:
+        await send_link_tip(client, message, url)
+    if len(links) > 5:
+        await send_message(message, "Showing the first 5 unique links. Send the rest in another message.")
 
 
 @new_task
@@ -317,14 +365,31 @@ async def link_tip_callback(client, query):
     session_id = data[2] if len(data) > 2 else ""
 
     session = TIP_SESSIONS.get(session_id)
-    if not session and action != "cancel":
+    if not session:
         await query.answer("Session expired or invalid!", show_alert=True)
         return
 
-    if session and query.from_user.id != session["user_id"] and session["user_id"] != 0:
+    if session and (not session["user_id"] or query.from_user.id != session["user_id"]):
         await query.answer("This link tip is for another user!", show_alert=True)
         return
 
+    if session and session.get("expires", 0) <= monotonic():
+        TIP_SESSIONS.pop(session_id, None)
+        await query.answer("Menu expired. Paste the link again.", show_alert=True)
+        return
+    if session and (session.get("chat_id") != query.message.chat.id
+                    or (session.get("menu_id") and session["menu_id"] != query.message.id)):
+        await query.answer("This menu belongs to another message.", show_alert=True)
+        return
+    allowed = {"ext", "cancel", "mirror"} | {item[1] for item in DOMAIN_INFO.get(session["domain_key"], DOMAIN_INFO["generic"])["buttons"]}
+    if session["domain_key"] == "gdrive":
+        allowed.add("count")
+    if action not in allowed:
+        await query.answer("Unsupported action", show_alert=True)
+        return
+    if action not in ("ext", "cancel") and TIP_SESSIONS.pop(session_id, None) is None:
+        await query.answer("This choice was already used.", show_alert=True)
+        return
     await query.answer()
 
     if action == "cancel":
@@ -333,7 +398,7 @@ async def link_tip_callback(client, query):
         return
 
     url = session["url"]
-    synth_msg = query.message
+    synth_msg = copy(session.get("message") or query.message)
     synth_msg.from_user = query.from_user
     ext_flag = " -e" if session.get("auto_extract") else ""
 
@@ -350,9 +415,22 @@ async def link_tip_callback(client, query):
         await edit_message(query.message, msg_text, buttons=reply_markup)
         return
 
+    if action == "clone":
+        from .clone import clone_node
+        synth_msg.text = f"/{BotCommands.CloneCommand} {url}"
+        await delete_message(query.message)
+        await clone_node(client, synth_msg)
+        return
+
+    if action == "mirror":
+        synth_msg.text = f"/mirror {url}{ext_flag}"
+        await delete_message(query.message)
+        await Mirror(client, synth_msg, is_leech=False).new_event()
+        return
+
     if action == "preview":
         from .mega_preview import mega_preview_handler
-        synth_msg.text = f"/megapreview {url}"
+        synth_msg.text = f"/gdpreview {url}" if session["domain_key"] == "gdrive" else f"/megapreview {url}"
         TIP_SESSIONS.pop(session_id, None)
         await delete_message(query.message)
         await mega_preview_handler(client, synth_msg)
@@ -439,18 +517,11 @@ async def link_tip_callback(client, query):
         await Mirror(client, synth_msg, is_leech=True).new_event()
         return
 
-    if action == "dmirror":
-        synth_msg.text = f"/mirror {url} up: drive{ext_flag}"
-        TIP_SESSIONS.pop(session_id, None)
+    if action in ("dmirror", "mmirror"):
+        from .mega_drive_setup import gdmirror_handler, megamirror_handler
+        synth_msg.text = f"/{'gdmirror' if action == 'dmirror' else 'megamirror'} {url}{ext_flag}"
         await delete_message(query.message)
-        await Mirror(client, synth_msg, is_leech=False).new_event()
-        return
-
-    if action == "mmirror":
-        synth_msg.text = f"/mirror {url} up: mega{ext_flag}"
-        TIP_SESSIONS.pop(session_id, None)
-        await delete_message(query.message)
-        await Mirror(client, synth_msg, is_leech=False).new_event()
+        await (gdmirror_handler if action == "dmirror" else megamirror_handler)(client, synth_msg)
         return
 
     # Default: leech

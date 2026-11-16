@@ -1,4 +1,5 @@
-from pyrogram.filters import command, regex
+from pyrogram.filters import command, regex, create
+from ..modules.link_tips import extract_pasted_links
 from pyrogram.handlers import MessageHandler, CallbackQueryHandler, EditedMessageHandler
 
 from ..modules import *
@@ -512,13 +513,12 @@ def add_handlers():
     TgClient.bot.add_handler(
         MessageHandler(
             auto_link_tip_listener,
-            filters=~regex(r"^/")
-            & CustomFilters.authorized
-            & regex(r"(https?://\S+|magnet:\?\S+)"),
+            filters=create(lambda _filter, _client, message: bool(extract_pasted_links(message)))
+            & CustomFilters.authorized,
         )
     )
     TgClient.bot.add_handler(
-        CallbackQueryHandler(link_tip_callback, filters=regex("^ltip_"))
+        CallbackQueryHandler(link_tip_callback, filters=regex("^ltip_") & CustomFilters.authorized)
     )
     TgClient.bot.add_handler(
         MessageHandler(

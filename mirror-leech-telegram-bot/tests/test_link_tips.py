@@ -242,6 +242,8 @@ async def test_link_tip_callback_ext_toggle(monkeypatch):
         "user_id": 111,
         "domain_key": "mega",
         "auto_extract": False,
+        "expires": __import__("time").monotonic() + 900,
+        "chat_id": 111,
     }
 
     query = type("Query", (), {
@@ -274,3 +276,60 @@ if __name__ == "__main__":
     test_build_tip_message_video_direct()
     print("✓ test_build_tip_message_video_direct passed")
     print("\nAll link tip tests passed successfully!")
+
+
+def test_spoofed_domains_are_not_special_providers():
+    assert detect_domain_key('https://youtube.com.evil.example/watch')=='generic'
+    assert detect_domain_key('https://example.com/?link=https://mega.nz/file')=='generic'
+    assert detect_domain_key('https://example.com/download?name=x.torrent')=='generic'
+
+
+def test_multiple_hidden_and_unicode_links():
+    from types import SimpleNamespace as NS
+    message=NS(text='😀 example.org https://example.org/a_(b). https://example.org/a_(b). www.example.net',caption=None,entities=[NS(type=NS(value='url'),offset=3,length=11),NS(url='https://hidden.example/file')])
+    assert mod.extract_pasted_links(message)==['https://example.org','https://hidden.example/file','https://example.org/a_(b)','https://www.example.net']
+    assert mod.extract_pasted_links(NS(text='/mirror https://example.com',caption=None))==[]
+
+
+@pytest.mark.anyio
+async def test_owner_and_expiry_guards():
+    from types import SimpleNamespace as NS
+    from unittest.mock import AsyncMock
+    sid='secure-session'
+    session={'url':'https://example.com','domain_key':'generic','user_id':111,'chat_id':111,'expires':__import__('time').monotonic()+900}
+    mod.TIP_SESSIONS[sid]=session
+    query=NS(data=f'ltip_leech_{sid}',from_user=NS(id=222),message=NS(chat=NS(id=111),id=1),answer=AsyncMock())
+    await mod.link_tip_callback(None,query)
+    assert sid in mod.TIP_SESSIONS
+    query.from_user.id=111;session['expires']=0
+    await mod.link_tip_callback(None,query)
+    assert sid not in mod.TIP_SESSIONS
+
+
+@pytest.mark.anyio
+async def test_drive_clone_dispatch_and_original_message_preserved(monkeypatch):
+    from types import SimpleNamespace as NS
+    from unittest.mock import AsyncMock
+    clone_module=ModuleType('bot.modules.clone');clone_module.clone_node=AsyncMock()
+    monkeypatch.setitem(sys.modules,'bot.modules.clone',clone_module)
+    monkeypatch.setattr(mod,'delete_message',AsyncMock())
+    original=NS(text='https://drive.google.com/file/test',from_user=NS(id=111))
+    sid='clone-session'
+    mod.TIP_SESSIONS[sid]={'url':original.text,'domain_key':'gdrive','user_id':111,'chat_id':111,'expires':__import__('time').monotonic()+900,'message':original}
+    query=NS(data=f'ltip_clone_{sid}',from_user=NS(id=111),message=NS(chat=NS(id=111),id=1),answer=AsyncMock())
+    await mod.link_tip_callback(None,query)
+    clone_module.clone_node.assert_awaited_once()
+    assert clone_module.clone_node.call_args.args[1].text.startswith('/clone ')
+    assert original.text=='https://drive.google.com/file/test'
+    assert sid not in mod.TIP_SESSIONS
+
+
+@pytest.mark.anyio
+async def test_pasting_links_only_displays_menus(monkeypatch):
+    from types import SimpleNamespace as NS
+    from unittest.mock import AsyncMock
+    display=AsyncMock();monkeypatch.setattr(mod,'send_link_tip',display)
+    message=NS(text='https://example.com/a https://youtu.be/abcd',caption=None,entities=[],from_user=NS(is_bot=False))
+    await mod.auto_link_tip_listener(None,message)
+    assert display.await_count==2
+    assert [call.args[2] for call in display.call_args_list]==['https://example.com/a','https://youtu.be/abcd']
