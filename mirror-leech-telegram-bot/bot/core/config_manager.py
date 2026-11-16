@@ -32,7 +32,9 @@ class Config:
     GALLERY_DL_OPTIONS = {}
     GDRIVE_ID = ""
     INCOMPLETE_TASK_NOTIFIER = False
-    MIN_FREE_SPACE_GB = 5
+    MIN_FREE_SPACE_GB = 2
+    CLEAN_DOWNLOADS_ON_START = False
+    ENABLE_DANGEROUS_COMMANDS = False
     INDEX_URL = ""
     IS_TEAM_DRIVE = False
     JD_EMAIL = ""
@@ -97,7 +99,7 @@ class Config:
                 try:
                     value = literal_eval(value)
                 except (ValueError, SyntaxError) as exc:
-                    raise TypeError(f"Invalid value for {key}: {value!r}") from exc
+                    raise TypeError(f"Invalid structured value for {key}") from exc
             if not isinstance(value, expected_type):
                 raise TypeError(
                     f"{key} should be {expected_type.__name__}, "
@@ -227,6 +229,8 @@ class Config:
 
     @classmethod
     def _load_bot_token_file(cls) -> None:
+        if cls.BOT_TOKEN:
+            return  # Dedicated files are fallback, not overrides of explicit config.
         token_paths = [
             "/storage/bot_token.txt",
             "storage/bot_token.txt",

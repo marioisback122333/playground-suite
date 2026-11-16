@@ -1,12 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source mltbenv/bin/activate
-cp /app/host/token.pickle /app/token.pickle 2>/dev/null || true
-cp /app/host/rclone.conf /app/rclone.conf 2>/dev/null || true
-mkdir -p /root/.config/rclone 2>/dev/null || true
-cp /app/host/rclone.conf /root/.config/rclone/rclone.conf 2>/dev/null || true
-mkdir -p /storage/downloads /storage/jellyfin /storage/permanent /storage/tmp 2>/dev/null || true
-if [ -d "/storage" ] && [ ! -L "/app/downloads" ]; then
-    rm -rf /app/downloads
-    ln -sfn /storage/downloads /app/downloads
+# Existing credentials are mounted explicitly by Compose; do not overwrite them.
+if [ -s rclone.conf ]; then
+    mkdir -p /root/.config/rclone
+    install -m 600 rclone.conf /root/.config/rclone/rclone.conf
 fi
-python3 update.py
-python3 -m bot
+mkdir -p /storage/downloads /storage/jellyfin /storage/permanent /storage/tmp
+if [ -d downloads ] && [ ! -L downloads ]; then
+    # Never recursively remove an existing directory during bootstrap.
+    rmdir downloads 2>/dev/null || { echo 'downloads contains files; migrate it to /storage/downloads first' >&2; exit 1; }
+fi
+ln -sfn /storage/downloads downloads
+# Updates are explicit image rebuilds so startup cannot silently replace tested code.
+exec python3 -m bot

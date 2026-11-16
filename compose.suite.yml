@@ -12,6 +12,10 @@ services:
     environment:
       - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
       - QBITTORRENT_WEBUI_PASSWORD=${QBITTORRENT_WEBUI_PASSWORD:-}
+      - ARIA2_CONNECTIONS=${ARIA2_CONNECTIONS:-8}
+      - ARIA2_CONCURRENT_DOWNLOADS=${ARIA2_CONCURRENT_DOWNLOADS:-4}
+      - ARIA2_DISK_CACHE_MB=${ARIA2_DISK_CACHE_MB:-32}
+      - ARIA2_FETCH_TRACKERS=${ARIA2_FETCH_TRACKERS:-false}
     volumes:
       - ./mirror-leech-telegram-bot/config.py:/app/config.py:ro
       - ./mirror-leech-telegram-bot/cookies.txt:/app/cookies.txt

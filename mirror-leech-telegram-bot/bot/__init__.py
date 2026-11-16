@@ -14,7 +14,7 @@ from logging import (
 )
 from sabnzbdapi import SabnzbdClient
 from time import time
-from os import cpu_count, path as ospath, makedirs
+from os import cpu_count, path as ospath, makedirs, getenv
 
 getLogger("requests").setLevel(WARNING)
 getLogger("urllib3").setLevel(WARNING)
@@ -40,13 +40,11 @@ threads = max(1, cpu_no // 2)
 cores = ",".join(str(i) for i in reversed(range(threads)))
 
 _fallback_storage = ospath.abspath(ospath.join(ospath.dirname(__file__), "..", "..", "storage", "downloads"))
-DOWNLOAD_DIR = (
-    "/storage/downloads/"
-    if ospath.exists("/storage")
-    else f"{_fallback_storage}/"
-    if ospath.exists(ospath.dirname(_fallback_storage))
-    else "/app/downloads/"
+DOWNLOAD_DIR = getenv("DOWNLOAD_DIR") or (
+    "/storage/downloads/" if ospath.exists("/storage") else f"{_fallback_storage}/"
 )
+DOWNLOAD_DIR = ospath.abspath(DOWNLOAD_DIR).rstrip("/") + "/"
+
 makedirs(DOWNLOAD_DIR, exist_ok=True)
 intervals = {"status": {}, "qb": "", "jd": "", "nzb": "", "stopAll": False}
 qb_torrents = {}

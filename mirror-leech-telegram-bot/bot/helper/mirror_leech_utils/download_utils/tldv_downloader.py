@@ -143,7 +143,7 @@ class TldvDownloader:
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
 
-        async with AsyncClient(verify=False, follow_redirects=True) as client:
+        async with AsyncClient(verify=True, follow_redirects=True) as client:
             # 1. Fetch metadata
             meta_url = f"https://gw.tldv.io/v1/meetings/{self.meeting_id}/watch-page?noTranscript=true"
             try:

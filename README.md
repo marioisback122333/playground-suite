@@ -198,3 +198,5 @@ links last at most one hour and are not enabled automatically. The gateway
 preserves the public browser origin so dynamic snapshot resources such as
 MathJax resolve correctly. Username is `admin`; the password is kept in the
 private `.suite/temporary-web-password.txt` file.
+
+Mirror-leech resource tuning, restart behavior and audit limitations are documented in [MIRROR_LEECH_OPERATIONS.md](MIRROR_LEECH_OPERATIONS.md).

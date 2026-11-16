@@ -17,6 +17,7 @@ from aiofiles.os import (
 
 from ... import LOGGER, DOWNLOAD_DIR
 from ...core.torrent_manager import TorrentManager
+from ...core.config_manager import Config
 from .bot_utils import sync_to_async, cmd_exec
 from .exceptions import NotSupportedExtractionArchive
 
@@ -168,6 +169,16 @@ async def clean_download(opath):
                 await remove(opath)
         except Exception as e:
             LOGGER.error(str(e))
+
+
+async def prepare_download_directory():
+    """Preserve partial downloads across restarts unless cleanup is explicit."""
+    if Config.CLEAN_DOWNLOADS_ON_START:
+        await clean_all()
+    else:
+        await TorrentManager.pause_all()
+        await aiomakedirs(DOWNLOAD_DIR, exist_ok=True)
+        LOGGER.info("Preserving download files; existing backend transfers paused for recovery")
 
 
 async def clean_all():

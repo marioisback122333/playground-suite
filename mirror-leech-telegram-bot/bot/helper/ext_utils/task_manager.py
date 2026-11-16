@@ -16,6 +16,7 @@ from .bot_utils import sync_to_async, get_telegraph_list
 from .files_utils import get_base_name
 from .links_utils import is_gdrive_id
 from .exceptions import LowDiskSpaceException
+from .resource_policy import queue_is_full, required_free_gb
 
 
 def get_free_space_gb():
@@ -62,10 +63,11 @@ async def check_running_tasks(listener, state="dl"):
     minimum_free_gb = max(0, float(getattr(Config, "MIN_FREE_SPACE_GB", 0) or 0))
     if state == "dl" and minimum_free_gb:
         free_gb = get_free_space_gb()
-        if free_gb < minimum_free_gb:
+        required_gb = required_free_gb(minimum_free_gb, getattr(listener, "size", 0))
+        if free_gb < required_gb:
             message = (
                 f"Download paused: only {free_gb:.2f} GB is free. "
-                f"The configured minimum is {minimum_free_gb:.2f} GB. "
+                f"This task needs {required_gb:.2f} GB including the {minimum_free_gb:.2f} GB reserve. "
                 "Use /cleanup or free disk space, then retry."
             )
             await listener.on_download_error(message)
@@ -87,11 +89,7 @@ async def check_running_tasks(listener, state="dl"):
             dl_count = len(non_queued_dl)
             up_count = len(non_queued_up)
             t_count = dl_count if state == "dl" else up_count
-            is_over_limit = (
-                all_limit
-                and dl_count + up_count >= all_limit
-                and (not state_limit or t_count >= state_limit)
-            ) or (state_limit and t_count >= state_limit)
+            is_over_limit = queue_is_full(dl_count, up_count, state, all_limit, state_limit)
             if is_over_limit:
                 event = Event()
                 if state == "dl":

@@ -279,7 +279,7 @@ async def load_configurations():
                 "7z", "x", "-o.", "-aoa", "accounts.zip", "accounts/*.json"
             )
         ).wait()
-        await (await create_subprocess_exec("chmod", "-R", "777", "accounts")).wait()
+        await (await create_subprocess_exec("chmod", "-R", "700", "accounts")).wait()
         await remove("accounts.zip")
 
     if not await aiopath.exists("accounts"):

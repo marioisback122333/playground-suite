@@ -478,7 +478,7 @@ async def update_private_file(_, message, pre_message):
                 )
             ).wait()
             await (
-                await create_subprocess_exec("chmod", "-R", "777", "accounts")
+                await create_subprocess_exec("chmod", "-R", "700", "accounts")
             ).wait()
         elif file_name == "list_drives.txt":
             drives_ids.clear()
