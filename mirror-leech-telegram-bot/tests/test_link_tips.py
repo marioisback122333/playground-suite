@@ -333,3 +333,27 @@ async def test_pasting_links_only_displays_menus(monkeypatch):
     await mod.auto_link_tip_listener(None,message)
     assert display.await_count==2
     assert [call.args[2] for call in display.call_args_list]==['https://example.com/a','https://youtu.be/abcd']
+
+
+def test_generic_link_offers_video_extraction_as_well_as_direct_download():
+    _,buttons=build_tip_message('https://media.example/watch/1','generic','generic-test')
+    actions={data for _,data in buttons}
+    assert 'ltip_yl_generic-test' in actions
+    assert 'ltip_leech_generic-test' in actions
+
+
+@pytest.mark.anyio
+async def test_generic_video_choice_uses_video_extractor(monkeypatch):
+    from types import SimpleNamespace as NS
+    from unittest.mock import AsyncMock
+    ytdlp=ModuleType('bot.modules.ytdlp');ytdlp.ytdl_leech=AsyncMock()
+    monkeypatch.setitem(sys.modules,'bot.modules.ytdlp',ytdlp)
+    monkeypatch.setattr(mod,'delete_message',AsyncMock())
+    original=NS(text='https://media.example/watch/1',from_user=NS(id=111))
+    sid='generic-video'
+    mod.TIP_SESSIONS[sid]={'url':original.text,'domain_key':'generic','user_id':111,'chat_id':111,'expires':__import__('time').monotonic()+900,'message':original}
+    query=NS(data=f'ltip_yl_{sid}',from_user=NS(id=111),message=NS(chat=NS(id=111),id=1),answer=AsyncMock())
+    await mod.link_tip_callback(None,query)
+    ytdlp.ytdl_leech.assert_awaited_once()
+    assert ytdlp.ytdl_leech.call_args.args[1].text=='/ytdlleech https://media.example/watch/1'
+    assert sid not in mod.TIP_SESSIONS

@@ -163,14 +163,16 @@ DOMAIN_INFO = {
     },
     "generic": {
         "title": "🔗 Web URL Link",
-        "desc": "Direct download link or web page.",
+        "desc": "Choose direct-file download or inspect a supported public video page. Some sites require account setup or are unsupported.",
         "commands": [
-            ("leech", f"/{BotCommands.LeechCommand[0]} <link>", "Download and send to Telegram"),
+            ("leech", f"/{BotCommands.LeechCommand[0]} <link>", "Download a direct file and send it to Telegram"),
+            ("yl", f"/{BotCommands.YtdlLeechCommand[0]} <link>", "Inspect a supported public video page and choose a format"),
             ("jf", f"/{BotCommands.JfLeechCommand[0]} <link>", "Download and stream on Jellyfin media server"),
         ],
         "tags": ["#jellyfin", "#permanent", "#onlylocal"],
         "buttons": [
-            ("📥 Leech to TG", "leech"),
+            ("📥 Download direct file", "leech"),
+            ("🎥 Download video from page", "yl"),
             ("🎬 Leech + Jellyfin", "jf"),
         ]
     },

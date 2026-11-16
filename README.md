@@ -216,3 +216,5 @@ Pasting does not start a transfer. Only the original sender can use the card in
 its original chat; menus expire after 15 minutes and transfer choices are consumed
 once. Commands retain their existing behavior. `/tip <url>` or replying `/tip` to
 a link is available as an explicit alternative.
+
+Generic pasted web links also offer **Download video from page**. This invokes the existing yt-dlp extractor and format selection instead of treating an HTML page as a direct file. Supported public HTML5 video extraction was verified using a CC0 sample; authentication, DRM and unsupported provider layouts remain limitations.
