@@ -137,6 +137,8 @@ async def reset_session_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 def build_application(token: str) -> Application:
     app = Application.builder().token(token).post_init(on_startup).build()
+    from tools.manager_bot import register
+    register(app)
     app.add_error_handler(global_error_handler)
 
     # Commands

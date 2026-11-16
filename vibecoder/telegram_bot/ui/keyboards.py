@@ -12,6 +12,7 @@ def main_menu_keyboard(has_active_services: bool = False) -> InlineKeyboardMarku
             InlineKeyboardButton("🛑 STOP RUNNING SERVICES", callback_data="menu_stop_center")
         ])
 
+    keyboard.append([InlineKeyboardButton("🛡 Suite Manager", callback_data="mgr:home")])
     keyboard.extend([
         [
             InlineKeyboardButton("🚀 Vibe Coding", callback_data="vibe_help"),

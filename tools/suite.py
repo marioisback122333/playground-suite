@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / '.suite'
 # name: directory, requirements file, launch arguments, port, required credentials
 SERVICES = {
+ 'manager': ('.','requirements.txt',['-m','tools.manager_bot'],None,['TELEGRAM_BOT_TOKEN','OWNER_ID']),
  'vibecoder': ('.', 'requirements.txt', ['-m','vibecoder.telegram_bot.bot'], None, ['VIBE_BOT_TOKEN','OWNER_ID']),
  'archiver': ('projects/Websitecloner','requirements.txt',['-m','uvicorn','app.web.server:app','--host','127.0.0.1','--port','8101'],8101,[]),
  'archiver-bot': ('projects/Websitecloner','requirements.txt',['-m','app.bot.runner'],None,['TELEGRAM_BOT_TOKEN']),

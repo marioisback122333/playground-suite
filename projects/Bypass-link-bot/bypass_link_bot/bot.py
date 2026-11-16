@@ -30,14 +30,14 @@ logger = logging.getLogger(__name__)
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send welcome message upon /start."""
     welcome_text = (
-        "⚡ <b>Welcome to Bypass Link Bot!</b>\n\n"
-        "I bypass annoying ad-shorteners, paywalls, social unlockers, and multi-step redirects "
-        "to bring you the direct destination link instantly!\n\n"
-        "<b>How to use:</b>\n"
-        "• Just send or forward me <b>any link</b> (or text with links)\n"
-        "• Or use <code>/bypass &lt;url&gt;</code>\n"
-        "• Or use <code>/shorten &lt;url&gt;</code> to shorten cleanly without ads\n\n"
-        "Type /help to view supported sites."
+        "<b>Link Tools</b>\n"
+        "Resolve redirects · Shorten links\n\n"
+        "Send a link to inspect its destination.\n\n"
+        "<b>Quick actions</b>\n"
+        "<code>/bypass &lt;url&gt;</code> — resolve a link\n"
+        "<code>/shorten &lt;url&gt;</code> — create a short link\n"
+        "<code>/help</code> — supported providers\n"
+        "<code>/ping</code> — connection check"
     )
     if update.message:
         await update.message.reply_text(welcome_text, parse_mode=ParseMode.HTML)

@@ -45,7 +45,7 @@ def export(destination):
         dest.chmod(file.stat().st_mode & 0o777)
         count+=1
     # Include projects directly; they must not be hidden by the old parent's ignore rule.
-    (destination/'.gitignore').write_text('''.suite/\n.venv/\nvenv/\nnode_modules/\ndist/\n__pycache__/\n.pytest_cache/\n*.pyc\n*.log\n*.pid\n.env*\n!.env.example\n*.session*\n*.enc\n*.tar.gz\nstorage/\njellyfin/config/\n**/cookies.txt\n**/test_yt_cookies.txt\n**/credentials.json\n**/token.pickle\n**/rclone.conf\n**/forwarder_config.json\nmirror-leech-telegram-bot/config.py\nmirror-leech-telegram-bot/qBittorrent/\nmirror-leech-telegram-bot/sabnzbd/\n''')
+    (destination/'.gitignore').write_text('''.suite/\n.venv/\nvenv/\nnode_modules/\ndist/\n__pycache__/\n.pytest_cache/\n*.pyc\n*.log\n*.pid\n.env*\n!.env.example\n*.session*\n*.enc\n*.tar.gz\n/storage/\njellyfin/config/\n**/cookies.txt\n**/test_yt_cookies.txt\n**/credentials.json\n**/token.pickle\n**/rclone.conf\n**/forwarder_config.json\nmirror-leech-telegram-bot/config.py\nmirror-leech-telegram-bot/qBittorrent/\nmirror-leech-telegram-bot/sabnzbd/\n''')
     example = (ROOT/'.env.example').read_text()
     for pattern in TOKEN_PATTERNS: example=re.sub(pattern,'',example)
     (destination/'.env.example').write_text(example)

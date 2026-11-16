@@ -13,7 +13,7 @@ __pycache__/
 *.session*
 *.enc
 *.tar.gz
-storage/
+/storage/
 jellyfin/config/
 **/cookies.txt
 **/test_yt_cookies.txt

@@ -164,3 +164,29 @@ On subsequent Codespace starts, services are started again. Startup records fail
 services in `.suite/startup-report.json`; expired bot interfaces stay disabled.
 The `.suite/legacy-media.json` compatibility file is local to the old workspace
 and is excluded from new migration backups.
+
+## Owner-only operations manager
+
+Open the VibeCoder bot, send `/manager`, or choose **Suite Manager** on its dashboard.
+The manager has service cards with process uptime, confirmed start/stop actions,
+credential replacement, recent redacted log downloads (last 64 KB), and a SQLite
+access/action audit. Only the configured owner's private chat is accepted. The
+audit records requests through this manager, including denied access; it is not
+an all-app visitor tracker or a tamper-proof security log. Host administrators can
+still access local state. It does not offer arbitrary shell commands.
+
+Choose **Credentials → field**, then send the new value as text or a small UTF-8
+text file within two minutes. Saving requires successful deletion of the original
+Telegram message. `/cancel` discards pending input. Telegram deletion cannot erase
+notifications, screenshots or previously copied content. Values are not displayed
+or written into the manager audit. Tokens are verified and duplicate bot tokens
+are rejected. Restart the target service to apply changes. Owner ID changes and
+restarting the control bot itself require local tasks. Local credential updates
+are included in encrypted backups; they do not automatically update the GitHub
+Codespaces bootstrap secret.
+
+For a separate control bot, run `setup.sh configure manager` locally to supply a
+unique BotFather token and owner ID. Otherwise the built-in VibeCoder manager is
+ready without a second token. A separately configured manager is included in
+Codespace automatic startup. Manager logs and audits are in `.suite/` and excluded
+from Git. Redaction is best-effort; review exported logs before sharing.

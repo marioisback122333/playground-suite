@@ -263,7 +263,7 @@ class OsintTelegramBot:
         user_name = update.effective_user.first_name if update.effective_user else "Investigator"
         welcome_text = (
             f"👋 <b>Welcome, {safe_html(user_name)}!</b>\n\n"
-            "I am your <b>OSINT Reconnaissance Bot</b> powered by the Antigravity OSINT Toolkit.\n\n"
+            "<b>OSINT Workspace</b> · Investigate targets, inspect files, export reports.\n\n"
             "🔍 <b>How to use:</b>\n"
             "• <b>Send any target directly:</b> Send domain, IP, email, phone, username, MAC, or crypto.\n"
             "• <b>Send an image or file:</b> I will inspect EXIF, GPS coordinates, hashes, and leaks.\n\n"

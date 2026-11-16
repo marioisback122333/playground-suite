@@ -25,19 +25,19 @@ def get_clone_options_keyboard(url: str = "") -> InlineKeyboardMarkup:
     buttons = [
         [
             InlineKeyboardButton(
-                "⚡ Single Page (Fast, Complete Assets)",
+                "⚡ Single page · quick capture",
                 callback_data=clone_cb_0,
             )
         ],
         [
             InlineKeyboardButton(
-                "🌐 Standard Archive (Depth 1 Subpages)",
+                "🌐 Standard · linked pages",
                 callback_data=clone_cb_1,
             )
         ],
         [
             InlineKeyboardButton(
-                "🕷️ Deep Archive (Depth 2)",
+                "🗂 Deep · two levels",
                 callback_data=clone_cb_2,
             )
         ],

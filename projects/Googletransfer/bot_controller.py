@@ -36,7 +36,7 @@ def format_dispatch_results(result: Dict[str, Any], sender_label: str) -> str:
     failed_details = result.get("failed_details", [])
 
     lines = [
-        "📊 **Message Forwarding Report**",
+        "📨 **Delivery Report**",
         f"👤 Sent via: **{sender_label}**\n",
     ]
 

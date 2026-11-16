@@ -10,7 +10,7 @@ jobs:
       matrix:
         include:
           - directory: .
-            tests: tests/test_suite.py tests/test_safety_regressions.py tests/test_codespace_boot.py tests/test_qbit_security.py
+            tests: tests/test_suite.py tests/test_safety_regressions.py tests/test_codespace_boot.py tests/test_qbit_security.py tests/test_manager_bot.py
           - directory: projects/Websitecloner
             tests: tests/test_rewriter.py tests/test_cloner.py tests/test_api.py -k "not lifecycle"
           - directory: projects/Googletransfer
