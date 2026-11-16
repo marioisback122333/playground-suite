@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
@@ -332,3 +332,22 @@ async def serve_wayback_archive(project_id: str, file_path: str = ""):
 
     # For CSS, JS, images, fonts, media
     return FileResponse(target, media_type=mime_type)
+
+
+@app.api_route("/{resource_path:path}", methods=["GET", "HEAD"])
+async def route_snapshot_resource(request: Request, resource_path: str):
+    """Resolve original root-relative runtime resources in the referring snapshot."""
+    from urllib.parse import urlsplit, quote
+    referer = urlsplit(request.headers.get("referer", ""))
+    segments = referer.path.split("/")
+    if (referer.netloc != request.url.netloc or len(segments) < 3
+            or segments[1] != "archive"
+            or resource_path.split("/", 1)[0] in {"api", "docs", "redoc", "openapi.json", "archive"}):
+        raise HTTPException(status_code=404, detail="Resource not found")
+    project_id = segments[2]
+    if not storage.get_project(project_id):
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    target = f"/archive/{quote(project_id, safe='')}/raw/{quote(resource_path, safe='/')}"
+    if request.url.query:
+        target += "?" + request.url.query
+    return RedirectResponse(target, status_code=307)

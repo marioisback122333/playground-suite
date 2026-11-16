@@ -188,3 +188,5 @@ Codespace automatic startup. Manager logs and audits are in `.suite/` and exclud
 from Git. Redaction is best-effort; review exported logs before sharing.
 
 Selected projects: VibeCoder (with manager), Mirror-Leech, Jellyfin, Websitecloner, Bypass Link Bot, Googletransfer and OSINT. The independent demo, arcade and animal matching projects were removed.
+
+Websitecloner now opens toolbar-free previews by default. Runtime resources using original root paths (such as MathJax bundles) are routed into the referring snapshot. The original content is not stripped of formatting syntax. Existing captures can benefit when viewed through the running archiver; a ZIP still needs every runtime asset downloaded before it can work fully offline. Browser applications requiring live APIs or login cannot be guaranteed identical offline.

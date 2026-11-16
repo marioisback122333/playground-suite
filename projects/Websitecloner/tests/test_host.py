@@ -20,7 +20,7 @@ async def test_toggle_hosting(host_setup):
     success, is_hosted, url = await ctrl.toggle_hosting(meta.project_id)
     assert success is True
     assert is_hosted is True
-    assert f"/archive/{meta.project_id}/index.html" in url
+    assert f"/archive/{meta.project_id}/raw/index.html" in url
 
     # Verify storage record updated
     updated = mgr.get_project(meta.project_id)

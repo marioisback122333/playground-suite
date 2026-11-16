@@ -27,7 +27,7 @@ class HostController:
         # Keep runners alive so standalone sites can be stopped cleanly.
         self._standalone_servers: Dict[str, object] = {}
 
-    def get_archive_url(self, project_id: str, raw: bool = False) -> str:
+    def get_archive_url(self, project_id: str, raw: bool = True) -> str:
         """Returns the public web URL for this archived project."""
         mode_prefix = "raw/" if raw else ""
         meta = self.storage.get_project(project_id)

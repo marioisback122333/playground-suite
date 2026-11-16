@@ -78,3 +78,29 @@ def test_admin_auth_protects_control_plane(client, monkeypatch):
     assert client.get('/api/projects', auth=('admin', 'wrong')).status_code == 401
     assert client.get('/api/projects', auth=('admin', 'test-admin-password')).status_code == 200
     assert client.get('/api/projects', headers={'Authorization': 'Basic !!!'}).status_code == 401
+
+
+def test_runtime_mathjax_asset_stays_in_snapshot(client):
+    meta = storage.init_project('https://example.org')
+    storage.save_file(meta.project_id, 'assets/mathjax/tex-svg-full.js', b'window.mathReady = true;')
+    try:
+        response = client.get('/assets/mathjax/tex-svg-full.js', headers={'Referer':f'http://testserver/archive/{meta.project_id}/raw/exam.html'})
+        assert response.status_code == 200
+        assert response.content == b'window.mathReady = true;'
+        assert 'javascript' in response.headers['content-type']
+        assert client.get('/assets/mathjax/tex-svg-full.js').status_code == 404
+        assert client.get('/assets/mathjax/tex-svg-full.js', headers={'Referer':f'https://untrusted.example/archive/{meta.project_id}/'}).status_code == 404
+    finally:
+        storage.delete_project(meta.project_id)
+
+
+def test_raw_preview_preserves_text_and_has_no_toolbar(client):
+    meta = storage.init_project('https://example.org')
+    original = '<!doctype html><meta charset="utf-8"><b>Café — हिन्दी $x^2$ &amp; symbols</b>'.encode()
+    storage.save_file(meta.project_id,'index.html',original)
+    try:
+        response=client.get(f'/archive/{meta.project_id}/raw/index.html')
+        assert response.content == original
+        assert b'wayback-archive-banner' not in response.content
+    finally:
+        storage.delete_project(meta.project_id)

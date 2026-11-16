@@ -426,14 +426,14 @@
                         {% endif %}
 
                         <!-- Browse Snapshot (Wayback Banner) -->
-                        <a href="/archive/{{ p.project_id }}/{{ p.entry_file }}" target="_blank" class="btn-action btn-browse">
+                        <a href="/archive/{{ p.project_id }}/raw/{{ p.entry_file }}" target="_blank" class="btn-action btn-browse">
                             <i class="fa-solid fa-eye"></i> Browse
                         </a>
                     </div>
 
                     <div class="action-row">
-                        <a href="/archive/{{ p.project_id }}/raw/{{ p.entry_file }}" target="_blank" class="btn-action" title="View untouched pristine clone">
-                            <i class="fa-solid fa-code"></i> Raw
+                        <a href="/archive/{{ p.project_id }}/{{ p.entry_file }}" target="_blank" class="btn-action" title="View with archive toolbar">
+                            <i class="fa-solid fa-code"></i> Toolbar
                         </a>
                         <a href="/api/projects/{{ p.project_id }}/download" class="btn-action" title="Download Complete ZIP">
                             <i class="fa-solid fa-file-zipper"></i> ZIP
