@@ -36,8 +36,8 @@ def test_distinct_bot_tokens_are_required(workspace):
 def test_environment_cannot_leak_other_bot_token(workspace,monkeypatch):
     monkeypatch.setenv('BOT_TOKEN','other-bot')
     monkeypatch.setenv('TELEGRAM_BOT_TOKEN','other-bot')
-    assert 'BOT_TOKEN' not in suite.env_for('arcade')
-    assert suite.env_for('arcade')['TELEGRAM_BOT_TOKEN'] == ''
+    assert 'BOT_TOKEN' not in suite.env_for('archiver')
+    assert suite.env_for('archiver')['TELEGRAM_BOT_TOKEN'] == ''
 
 def test_encrypted_migration_roundtrip(workspace,tmp_path,monkeypatch):
     (workspace/'storage/vibecoder').mkdir(parents=True)

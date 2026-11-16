@@ -12,13 +12,13 @@ jobs:
           - directory: .
             tests: tests/test_suite.py tests/test_safety_regressions.py tests/test_codespace_boot.py tests/test_qbit_security.py tests/test_manager_bot.py
           - directory: projects/Websitecloner
-            tests: tests/test_rewriter.py tests/test_cloner.py tests/test_api.py -k "not lifecycle"
+            tests: tests
           - directory: projects/Googletransfer
             tests: test_transfer_engine.py test_telegram_forwarder.py
           - directory: projects/Bypass-link-bot
             tests: tests/test_core_engine.py tests/test_generic.py tests/test_multi_step.py
           - directory: projects/Osint
-            tests: tests/test_classifier.py tests/test_animal_tinder.py
+            tests: tests/test_classifier.py
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,16 +28,3 @@ jobs:
         working-directory: ${{ matrix.directory }}
       - run: python -m pytest -q ${{ matrix.tests }}
         working-directory: ${{ matrix.directory }}
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: projects/Animal-tinder-web-app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci
-      - run: npm test
-      - run: npm run build

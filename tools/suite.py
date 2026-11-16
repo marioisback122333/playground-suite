@@ -27,14 +27,10 @@ SERVICES = {
  'vibecoder': ('.', 'requirements.txt', ['-m','vibecoder.telegram_bot.bot'], None, ['VIBE_BOT_TOKEN','OWNER_ID']),
  'archiver': ('projects/Websitecloner','requirements.txt',['-m','uvicorn','app.web.server:app','--host','127.0.0.1','--port','8101'],8101,[]),
  'archiver-bot': ('projects/Websitecloner','requirements.txt',['-m','app.bot.runner'],None,['TELEGRAM_BOT_TOKEN']),
- 'arcade': ('projects/Chromewebsite',None,['-m','http.server','8102','--bind','127.0.0.1'],8102,[]),
  'forwarder': ('projects/Googletransfer','requirements.txt',['telegram_forwarder.py'],None,['TELEGRAM_BOT_TOKEN','TELEGRAM_API_ID','TELEGRAM_API_HASH']),
  'links-web': ('projects/Bypass-link-bot','requirements.txt',['-m','uvicorn','bypass_link_bot.web:app','--host','127.0.0.1','--port','8103'],8103,[]),
  'links-bot': ('projects/Bypass-link-bot','requirements.txt',['-m','bypass_link_bot.bot'],None,['TELEGRAM_BOT_TOKEN']),
  'osint-bot': ('projects/Osint','requirements.txt',['bot.py'],None,['TELEGRAM_BOT_TOKEN']),
- 'animal-api': ('projects/Osint','requirements.txt',['-m','uvicorn','animal_tinder.web:app','--host','127.0.0.1','--port','8104'],8104,[]),
- 'animal-web': ('projects/Animal-tinder-web-app',None,['npm','run','preview','--','--host','127.0.0.1','--port','8105','--strictPort'],8105,[]),
- 'demo': ('projects/e2e_vibe_demo','requirements.txt',['-m','uvicorn','main:app','--host','127.0.0.1','--port','8106'],8106,[]),
  'media': ('mirror-leech-telegram-bot',None,[],8096,['BOT_TOKEN','OWNER_ID','TELEGRAM_API','TELEGRAM_HASH']),
 }
 
@@ -134,9 +130,6 @@ def install(names):
             if not python.exists(): run([sys.executable,'-m','venv',cwd/'.venv'])
             lock = cwd/'requirements.lock.txt'
             run([python,'-m','pip','install','-r',lock if lock.exists() else cwd/req],cwd=cwd)
-        if name == 'animal-web':
-            run(['npm','ci'],cwd=cwd)
-            run(['npm','run','build'],cwd=cwd)
         if name == 'media':
             run(['docker','compose','-f',ROOT/'compose.suite.yml','build'],cwd=ROOT)
         print(f'{name}: installed')
@@ -429,7 +422,6 @@ def main():
                             ast.parse(file.read_text(),filename=str(file))
                             count += 1
                 print(f'{count} Python files parsed')
-            elif name == 'animal-web': run(['npm','run','build'],cwd=ROOT/directory)
             elif name == 'media': run(['docker','compose','-f',ROOT/'compose.suite.yml','config','--quiet'])
             print(f'{name}: dependency/syntax check passed (not a live account test)')
 

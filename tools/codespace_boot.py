@@ -58,7 +58,7 @@ def main():
         return
     if sys.argv[1:] != ['start']:
         raise ValueError('Expected prepare or start')
-    dependencies_missing = any(not suite.python_for(name).exists() for name in names if suite.SERVICES[name][1]) or not (suite.ROOT/'projects/Animal-tinder-web-app/dist/index.html').exists()
+    dependencies_missing = any(not suite.python_for(name).exists() for name in names if suite.SERVICES[name][1])
     if not (suite.STATE/'prepared').exists() or dependencies_missing:
         suite.configure(names, non_interactive=True)
         suite.install(names)

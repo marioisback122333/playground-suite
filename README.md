@@ -46,8 +46,8 @@ private unless you intend to share them. No public tunnel is created automatical
 ./setup.sh list
 ./setup.sh check                  # dependency, Python syntax, frontend build checks
 ./setup.sh status
-./setup.sh start arcade animal-api animal-web
-./setup.sh stop arcade animal-api animal-web
+./setup.sh start archiver links-web
+./setup.sh stop archiver links-web
 ```
 
 Logs live in `.suite/SERVICE.log`. Process status and syntax checks do not prove
@@ -61,14 +61,10 @@ the installer does not claim they are available. OSINT CLI: use
 | vibecoder | — | Coding control bot |
 | archiver | 8101 | Website archive dashboard/API |
 | archiver-bot | — | Archive Telegram interface |
-| arcade | 8102 | Seven browser games |
 | forwarder | — | Telegram message forwarding |
 | links-web | 8103 | Link resolver web/API |
 | links-bot | — | Link resolver Telegram interface |
 | osint-bot | — | OSINT Telegram interface and CLI dependencies |
-| animal-api | 8104 | Animal matching backend |
-| animal-web | 8105 | Animal frontend demo; backend integration remains future work |
-| demo | 8106 | FastAPI smoke-test app |
 | media | 8096 | Mirror/leech bot and Jellyfin |
 
 ## Move to another Codespace
@@ -190,3 +186,5 @@ unique BotFather token and owner ID. Otherwise the built-in VibeCoder manager is
 ready without a second token. A separately configured manager is included in
 Codespace automatic startup. Manager logs and audits are in `.suite/` and excluded
 from Git. Redaction is best-effort; review exported logs before sharing.
+
+Selected projects: VibeCoder (with manager), Mirror-Leech, Jellyfin, Websitecloner, Bypass Link Bot, Googletransfer and OSINT. The independent demo, arcade and animal matching projects were removed.

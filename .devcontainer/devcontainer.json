@@ -11,11 +11,7 @@
   "postCreateCommand": "python3 tools/codespace_boot.py prepare",
   "forwardPorts": [
     8101,
-    8102,
     8103,
-    8104,
-    8105,
-    8106,
     8096
   ],
   "portsAttributes": {
@@ -23,24 +19,8 @@
       "label": "Website archiver",
       "visibility": "private"
     },
-    "8102": {
-      "label": "Arcade",
-      "visibility": "private"
-    },
     "8103": {
       "label": "Link resolver",
-      "visibility": "private"
-    },
-    "8104": {
-      "label": "Animal API",
-      "visibility": "private"
-    },
-    "8105": {
-      "label": "Animal frontend",
-      "visibility": "private"
-    },
-    "8106": {
-      "label": "Demo API",
       "visibility": "private"
     },
     "8096": {

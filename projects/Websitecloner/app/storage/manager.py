@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import zipfile
+from uuid import uuid4
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -25,7 +26,7 @@ class StorageManager:
         domain = parsed.netloc.replace(":", "_").replace(".", "_") or "site"
         domain = sanitize_filename(domain)[:24]
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        return f"{ts}_{domain}"
+        return f"{ts}_{domain}_{uuid4().hex[:8]}"
 
     def get_project_dir(self, project_id: str) -> Path:
         """Returns the base directory for a project."""
@@ -100,7 +101,9 @@ class StorageManager:
         site_dir = self.get_site_dir(project_id)
         # Ensure path is safely within site_dir
         clean_rel = rel_path.lstrip("/\\")
-        dest = site_dir / clean_rel
+        dest = (site_dir / clean_rel).resolve()
+        if not dest.is_relative_to(site_dir.resolve()):
+            raise ValueError("Archive file path escapes its snapshot")
         dest.parent.mkdir(parents=True, exist_ok=True)
         with open(dest, "wb") as f:
             f.write(data)

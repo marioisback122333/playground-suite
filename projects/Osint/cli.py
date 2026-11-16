@@ -191,11 +191,6 @@ Examples:
     bot_p.add_argument("--token", "-t", help="Telegram Bot API token")
     bot_p.add_argument("--timeout", type=float, default=4.0, help="Scanning timeout in seconds (default: 4.0)")
 
-    # animal tinder subcommand
-    tinder_p = subparsers.add_parser("tinder", help="🐾 Animal Tinder: Paws & Matches dating, playdates, and adoption")
-    tinder_p.add_argument("tinder_cmd", nargs="?", default="swipe", choices=["swipe", "matches", "list", "stats", "web", "chat"], help="Animal Tinder subcommand")
-    tinder_p.add_argument("--port", "-p", type=int, default=8000, help="Web server port")
-
     return parser
 
 
@@ -271,15 +266,6 @@ def main(argv=None) -> int:
         token = getattr(args, "token", None) or os.environ.get("TELEGRAM_BOT_TOKEN") or DEFAULT_BOT_TOKEN
         run_bot(token=token, timeout=timeout)
         return 0
-
-    if command == "tinder":
-        from animal_tinder.cli import main as tinder_cli_main
-        sub_args = []
-        t_cmd = getattr(args, "tinder_cmd", None) or "swipe"
-        sub_args.append(t_cmd)
-        if t_cmd == "web" and getattr(args, "port", None):
-            sub_args.extend(["--port", str(args.port)])
-        return tinder_cli_main(sub_args)
 
     # If neither command nor target is provided, and no name was provided, show banner & help
     if not command and not target:

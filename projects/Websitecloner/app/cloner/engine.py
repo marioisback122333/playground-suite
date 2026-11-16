@@ -106,6 +106,8 @@ class WebsiteCloner:
 
                 # Phase 1: Crawl HTML pages
                 await self._crawl_pages(session, meta)
+                if self.target_url not in self.page_html_cache:
+                    raise ValueError("The starting page could not be captured. Check the URL, TLS certificate, access restrictions, or whether the site requires a browser login.")
 
                 # Phase 2: Download all collected assets
                 await self._notify(f"📦 Downloading {len(self.asset_queue)} assets...")
@@ -121,7 +123,7 @@ class WebsiteCloner:
 
                 # Complete metadata
                 meta.status = SnapshotStatus.COMPLETED
-                meta.pages_crawled = len(self.page_url_map)
+                meta.pages_crawled = len(self.page_html_cache)
                 meta.total_assets = len(self.asset_records)
                 meta.total_size_bytes = self.total_bytes
                 meta.asset_counts = self.asset_counts
