@@ -24,6 +24,8 @@ from ..helper.ext_utils.db_handler import database
 from .config_manager import Config
 from .telegram_manager import TgClient
 from .torrent_manager import TorrentManager
+from os import environ
+from secrets import token_urlsafe
 
 
 async def update_qb_options():
@@ -35,12 +37,11 @@ async def update_qb_options():
         for k in list(qbit_options.keys()):
             if k.startswith("rss"):
                 del qbit_options[k]
-        qbit_options["web_ui_password"] = "mltbmltb"
-        await TorrentManager.qbittorrent.app.set_preferences(
-            {"web_ui_password": "mltbmltb"}
-        )
-    else:
-        await TorrentManager.qbittorrent.app.set_preferences(qbit_options)
+    # Never restore a shared default or a previously exposed bind address.
+    qbit_options["web_ui_password"] = environ.get("QBITTORRENT_WEBUI_PASSWORD") or token_urlsafe(32)
+    qbit_options["web_ui_address"] = "127.0.0.1"
+    await TorrentManager.qbittorrent.app.set_preferences(qbit_options)
+
 
 
 async def update_aria2_options():

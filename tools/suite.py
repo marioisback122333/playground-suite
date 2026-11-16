@@ -94,7 +94,9 @@ def configure(names, non_interactive=False):
         if name == 'archiver':
             saved.setdefault('ADMIN_PASSWORD',secrets.token_urlsafe(24))
         keys = list(required)
-        if name == 'media': keys += ['JELLYFIN_API_KEY']
+        if name == 'media':
+            saved.setdefault('QBITTORRENT_WEBUI_PASSWORD', secrets.token_urlsafe(32))
+            keys += ['JELLYFIN_API_KEY']
         if name == 'vibecoder': keys += ['OPENROUTER_API_KEY','GEMINI_API_KEY']
         for key in keys:
             value = os.getenv(f'{name.upper().replace("-","_")}_{key}') or saved.get(key) or legacy.get(key) or ''
@@ -245,13 +247,26 @@ def start(names):
                     time.sleep(.25)
                 except (OSError,TimeoutError): time.sleep(.25)
             else: raise RuntimeError(f'{name}: HTTP readiness failed')
+        if not port:
+            time.sleep(5)
+            if proc.poll() is not None: raise RuntimeError(f'{name} exited during startup; inspect .suite/{name}.log')
         print(f'{name}: started'+(f' http://127.0.0.1:{port}' if port else ' (process check; account connectivity not verified)'))
     if rejected: raise ValueError('Replace rejected bot credentials: '+', '.join(rejected))
+
+def media_compose():
+    legacy = STATE/'legacy-media.json'
+    if legacy.exists():
+        path = (ROOT/json.loads(legacy.read_text())['compose_file']).resolve()
+        if not path.is_relative_to(ROOT):
+            raise ValueError('Invalid legacy Compose path')
+        return path
+    return ROOT/'compose.suite.yml'
+
 
 def stop(names):
     for name in names:
         if name == 'media':
-            run(['docker','compose','-f',ROOT/'compose.suite.yml','stop'],cwd=ROOT); continue
+            run(['docker','compose','-f',media_compose(),'stop'],cwd=ROOT); continue
         if running(name):
             pid = json.loads((STATE/f'{name}.pid').read_text())['pid']
             os.killpg(pid,signal.SIGTERM)
@@ -287,7 +302,7 @@ def backup(destination, password, include_media=False):
             for file in migration_files(ROOT):
                 if file == destination: continue
                 relative = file.relative_to(ROOT)
-                if str(relative) in {'.suite/migration.json','README.md','install.sh','setup_codespace.sh','vibecoder/transport/transport.sh'}: continue
+                if str(relative) in {'.suite/migration.json','.suite/prepared','.suite/legacy-media.json','.suite/startup-report.json','README.md','install.sh','setup_codespace.sh','vibecoder/transport/transport.sh'}: continue
                 if not include_media and relative.parts[:2] in [('storage','jellyfin'),('storage','permanent')]: continue
                 # Snapshot SQLite safely, including committed WAL transactions.
                 with file.open('rb') as f: is_sqlite = f.read(16) == b'SQLite format 3\x00'
@@ -395,7 +410,7 @@ def main():
     elif args.action == 'stop': stop(names)
     elif args.action == 'status':
         for name in names:
-            if name == 'media': run(['docker','compose','-f',ROOT/'compose.suite.yml','ps'])
+            if name == 'media': run(['docker','compose','-f',media_compose(),'ps'])
             else:
                 disabled_file = STATE/'disabled.json'
                 disabled = json.loads(disabled_file.read_text()) if disabled_file.exists() else {}

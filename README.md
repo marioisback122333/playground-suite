@@ -139,3 +139,28 @@ containing credentials; publish the prepared clean repository instead.
 
 CI configuration is supplied at `ci/suite.yml`. Activating GitHub Actions requires
 placing it in `.github/workflows/` with an account/token that has workflow permission.
+
+## Recover from a downloaded ZIP (no terminal commands)
+
+Download **Code → Download ZIP** and keep it somewhere outside the Codespace.
+The ZIP contains source code and `.devcontainer` configuration, but no saved secrets,
+media, sessions, or databases. Save the encrypted `.enc` backup and its passphrase
+separately as well; repository secrets are lost if the repository is deleted.
+
+To use the ZIP on a computer, install Docker and VS Code with the Dev Containers
+extension, extract the ZIP, open its folder, and select **Reopen in Container**.
+Dependencies install and services start automatically. To recreate a GitHub
+Codespace, upload the extracted source (including `.devcontainer`) to a new private
+repository, then choose **Code → Codespaces → Create codespace**.
+
+If the original repository's Codespaces secret is unavailable, web apps can still
+start. To recover your saved configuration, use **Terminal → Run Task → Suite:
+Restore backup and start** in a fresh workspace. Choose the encrypted backup path
+and enter its passphrase when prompted. This overwrites matching files, so use it
+on the fresh destination before editing or running bots. You do not need to type
+commands. The archive excludes media unless it was created with `--include-media`.
+
+On subsequent Codespace starts, services are started again. Startup records failed
+services in `.suite/startup-report.json`; expired bot interfaces stay disabled.
+The `.suite/legacy-media.json` compatibility file is local to the old workspace
+and is excluded from new migration backups.

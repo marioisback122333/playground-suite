@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {"label": "Suite: Install", "type": "process", "command": "python3", "args": ["tools/codespace_boot.py", "prepare"], "problemMatcher": []},
+    {"label": "Suite: Start all", "type": "process", "command": "python3", "args": ["tools/codespace_boot.py", "start"], "problemMatcher": []},
+    {"label": "Suite: Status", "type": "process", "command": "python3", "args": ["tools/suite.py", "status"], "problemMatcher": []},
+    {"label": "Suite: Restore encrypted backup", "type": "process", "command": "python3", "args": ["tools/suite.py", "restore", "${input:backupPath}", "--overwrite"], "problemMatcher": []},
+    {"label": "Suite: Restore backup and start", "dependsOrder": "sequence", "dependsOn": ["Suite: Restore encrypted backup", "Suite: Install", "Suite: Start all"], "problemMatcher": []}
+  ],
+  "inputs": [{"id": "backupPath", "type": "promptString", "description": "Full path of your encrypted migration backup (.enc)"}]
+}

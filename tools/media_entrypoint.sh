@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+rm -f /tmp/suite-bot-ready
 mkdir -p qBittorrent/config sabnzbd
 if [ ! -s qBittorrent/config/qBittorrent.conf ]; then
     cat > qBittorrent/config/qBittorrent.conf <<'CONFIG'

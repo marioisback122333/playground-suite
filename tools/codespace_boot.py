@@ -58,13 +58,24 @@ def main():
         return
     if sys.argv[1:] != ['start']:
         raise ValueError('Expected prepare or start')
-    if not (suite.STATE/'prepared').exists():
-        raise ValueError('Setup did not complete; inspect the Codespace creation log')
+    dependencies_missing = any(not suite.python_for(name).exists() for name in names if suite.SERVICES[name][1]) or not (suite.ROOT/'projects/Animal-tinder-web-app/dist/index.html').exists()
+    if not (suite.STATE/'prepared').exists() or dependencies_missing:
+        suite.configure(names, non_interactive=True)
+        suite.install(names)
+        (suite.STATE/'prepared').touch()
     errors = []
     for name in names:
         try:
             if name == 'media':
                 import subprocess
+                legacy = suite.STATE/'legacy-media.json'
+                if legacy.exists():
+                    relative = json.loads(legacy.read_text())['compose_file']
+                    compose = (suite.ROOT/relative).resolve()
+                    if not compose.is_relative_to(suite.ROOT):
+                        raise ValueError('Invalid legacy Compose path')
+                    suite.run(['docker','compose','-f',compose,'up','-d','--wait','--wait-timeout','120'],cwd=suite.ROOT,env=suite.env_for('media'))
+                    continue
                 result = subprocess.run(['docker','compose','-f',str(suite.ROOT/'compose.suite.yml'),'ps','--status','running','--services'],capture_output=True,text=True,check=True)
                 if {'media-bot','jellyfin'} <= set(result.stdout.split()):
                     continue

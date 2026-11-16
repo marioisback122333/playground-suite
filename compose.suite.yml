@@ -11,6 +11,7 @@ services:
     network_mode: host
     environment:
       - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
+      - QBITTORRENT_WEBUI_PASSWORD=${QBITTORRENT_WEBUI_PASSWORD:-}
     volumes:
       - ./mirror-leech-telegram-bot/config.py:/app/config.py:ro
       - ./mirror-leech-telegram-bot/cookies.txt:/app/cookies.txt
@@ -22,7 +23,7 @@ services:
       - ./mirror-leech-telegram-bot/qBittorrent:/app/qBittorrent
       - ./mirror-leech-telegram-bot/sabnzbd:/app/sabnzbd
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f '^python3 -m bot$' >/dev/null && curl -fsS http://127.0.0.1:8090/api/v2/app/version >/dev/null"]
+      test: ["CMD-SHELL", "test -s /tmp/suite-bot-ready && kill -0 $$(cat /tmp/suite-bot-ready) && curl -fsS http://127.0.0.1:8090/api/v2/app/version >/dev/null"]
       interval: 15s
       timeout: 5s
       retries: 8

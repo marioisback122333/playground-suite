@@ -70,5 +70,8 @@ from .helper.ext_utils.persistent_queue import PersistentQueueManager
 
 bot_loop.create_task(PersistentQueueManager.resume_all_pending_batches(TgClient.bot))
 
+from pathlib import Path
+from os import getpid
+Path("/tmp/suite-bot-ready").write_text(str(getpid()))
 LOGGER.info("Bot Started!")
 bot_loop.run_forever()

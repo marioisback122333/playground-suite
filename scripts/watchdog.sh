@@ -41,34 +41,13 @@ while true; do
         fi
     done
 
-    # 4. Maintain Cloudflare Tunnel for Jellyfin (instant, public streaming)
-    if command -v cloudflared >/dev/null 2>&1; then
-        if ! pgrep -f "cloudflared tunnel" >/dev/null 2>&1; then
-            echo "[$TIMESTAMP] Watchdog: Launching cloudflared tunnel for port 8096..." >> "$LOG_FILE"
-            nohup cloudflared tunnel --url http://localhost:8096 > /tmp/cloudflared.log 2>&1 &
-            sleep 4
-        fi
-        CF_URL=$(grep -o "https://[a-zA-Z0-9-]*\.trycloudflare\.com" /tmp/cloudflared.log 2>/dev/null | tail -n 1)
-        if [ -n "$CF_URL" ]; then
-            for UP_PATH in /storage/jellyfin_url.txt "$STORAGE_DIR/jellyfin_url.txt" "$BOT_DIR/jellyfin_url.txt" /tmp/jellyfin_url.txt; do
-                CURR_VAL=$(cat "$UP_PATH" 2>/dev/null || true)
-                if [ "$CURR_VAL" != "$CF_URL" ]; then
-                    echo "$CF_URL" > "$UP_PATH" 2>/dev/null || true
-                fi
-            done
-        fi
-    fi
-
-    # 5. Keep port 8096 public in Codespaces
-    if [ -n "$CODESPACE_NAME" ]; then
-        gh codespace ports visibility 8096:public -c "$CODESPACE_NAME" > /dev/null 2>&1 || true
-    fi
+    # Public exposure is managed explicitly through private Codespace ports.
 
     # 6. Maintain VibeCoder Autonomous Studio Daemon
     if [ -f "$WORKSPACE_ROOT/run_vibecoder.sh" ]; then
         if ! pgrep -f "vibecoder.telegram_bot.bot" >/dev/null 2>&1; then
             echo "[$TIMESTAMP] Watchdog: VibeCoder process not detected, starting daemon..." >> "$LOG_FILE"
-            bash "$WORKSPACE_ROOT/run_vibecoder.sh" --daemon >> "$LOG_FILE" 2>&1 || true
+            python3 "$WORKSPACE_ROOT/tools/suite.py" start vibecoder >> "$LOG_FILE" 2>&1 || true
         fi
     fi
 
