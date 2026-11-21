@@ -1,4 +1,4 @@
-from httpx import AsyncClient
+from httpx import AsyncClient, HTTPError, InvalidURL
 from asyncio.subprocess import PIPE
 from functools import partial, wraps
 from concurrent.futures import ThreadPoolExecutor
@@ -131,6 +131,7 @@ def arg_parser(items, arg_base):
         "-photo",
         "-photos",
         "-all",
+        "-tmp",
     }
 
     while i < total:
@@ -168,6 +169,7 @@ def arg_parser(items, arg_base):
                     "-photo",
                     "-photos",
                     "-all",
+                    "-tmp",
                 ]
             ):
                 arg_base[part] = True
@@ -238,13 +240,16 @@ def get_size_bytes(size):
     return size
 
 
-async def get_content_type(url):
+async def get_content_info(url):
     try:
-        async with AsyncClient() as client:
-            response = await client.get(url, allow_redirects=True, verify=True)
-            return response.headers.get("Content-Type")
-    except:
-        return None
+        async with AsyncClient(follow_redirects=True, timeout=10) as client:
+            async with client.stream("GET", url) as response:
+                if response.status_code == 200:
+                    size = response.headers.get("Content-Length", "")
+                    return response.headers.get("Content-Type"), int(size) if size.isdecimal() else 0
+    except (OSError, HTTPError, InvalidURL, ValueError):
+        pass
+    return None, 0
 
 
 def update_user_ldata(id_, key, value):

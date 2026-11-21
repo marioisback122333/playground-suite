@@ -1,8 +1,12 @@
 import asyncio
+import errno
+from collections import defaultdict
 import os
 import re
 import socket
 import time
+from email.utils import parsedate_to_datetime
+from math import ceil
 from html import unescape
 from logging import ERROR, Handler, getLogger
 from os import listdir, rename, walk, path as ospath
@@ -27,7 +31,16 @@ except ImportError:
 
 from .... import DOWNLOAD_DIR, task_dict, task_dict_lock
 from ...ext_utils.bot_utils import async_to_sync, sync_to_async
-from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
+from ...ext_utils.files_utils import clean_download
+from ...ext_utils.large_file_staging import (
+    GIB,
+    StagingError,
+    check_staging_space,
+    is_staged,
+    reserve_staging,
+    staging_root,
+)
+from ...ext_utils.task_manager import check_download_space, check_running_tasks, stop_duplicate_check
 from ...mirror_leech_utils.status_utils.queue_status import QueueStatus
 from ...telegram_helper.message_utils import send_status_message
 from ..status_utils.coom_dl_status import CoomDLStatus
@@ -49,6 +62,50 @@ def sanitize_filename(name: str) -> str:
 
 VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".flv", ".wmv", ".ts"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".svg"}
+
+
+RATE_LIMIT_COOLDOWN = 120
+MAX_RATE_LIMIT_RETRIES = 3
+MAX_AUTOMATIC_COOLDOWN = 1800
+MEDIA_START_INTERVAL = 2
+MEDIA_SLOW_INTERVAL = 8
+MEDIA_URL = re.compile(r"https?://[^\s'\"]+")
+HLS_HEADER = re.compile(rb"^(.*?\[trace\]) header='(.*)'\r?\n$")
+HLS_429_STATUS = re.compile(rb"HTTP/\S+ 429(?:\s|$)", re.I)
+HLS_RATE_LIMIT = re.compile(rb"\b(?:HTTP(?: error)?\s+|Server returned\s+)429\b|too many requests", re.I)
+HLS_SEGMENT_FAILURE = re.compile(rb"Failed to open (?:an initialization section|segment)|failed too many times, skipping", re.I)
+
+
+class MediaRateLimitError(RuntimeError):
+    def __init__(self, retry_after=None, *, status=429):
+        self.status = status
+        self.delay = None
+        if retry_after is not None:
+            try:
+                self.delay = max(1, min(int(retry_after), 10 ** 12))
+            except (TypeError, ValueError):
+                try:
+                    retry_time = parsedate_to_datetime(retry_after).timestamp()
+                    self.delay = max(1, ceil(retry_time - time.time()))
+                except (TypeError, ValueError, OverflowError, OSError):
+                    pass
+        delay = self.delay if self.delay is not None else RATE_LIMIT_COOLDOWN
+        super().__init__(
+            f"Media server requested a cooldown (HTTP {status}). Wait at least {delay} seconds "
+            "before using /coomresume. Your checkpoint is preserved."
+        )
+
+
+class MediaHost:
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.retry_at = 0.0
+        self.next_start = 0.0
+        self.slow_until = 0.0
+
+
+MEDIA_HOSTS = defaultdict(MediaHost)
+ACTIVE_COOM_TASKS = set()
 
 
 class CoomDLExtractor:
@@ -1107,6 +1164,28 @@ class CoomDLHelper:
         self._user_opts = {}
         self._size = 0
         self._task_id = ""
+        self._last_download_error = ""
+        self._rate_limit_until = 0.0
+        self._cancel_event = asyncio.Event()
+
+    @property
+    def retry_in(self):
+        return max(0, ceil(self._rate_limit_until - time.monotonic()))
+
+    async def _wait_for_rate_limit(self, delay):
+        self._rate_limit_until = time.monotonic() + delay
+        try:
+            await self._wait_or_cancel(delay)
+        finally:
+            self._rate_limit_until = 0.0
+
+    async def _wait_or_cancel(self, delay):
+        if delay <= 0 or self._listener.is_cancelled:
+            return
+        try:
+            await asyncio.wait_for(self._cancel_event.wait(), timeout=delay)
+        except TimeoutError:
+            pass
 
     @property
     def download_speed(self):
@@ -1114,8 +1193,7 @@ class CoomDLHelper:
         elapsed = now - self._last_check_time
         if elapsed >= 0.5:
             current = self._downloaded_bytes
-            if current >= self._last_check_bytes:
-                self._download_speed = (current - self._last_check_bytes) / elapsed
+            self._download_speed = max(0, current - self._last_check_bytes) / elapsed
             self._last_check_time = now
             self._last_check_bytes = current
         return self._download_speed
@@ -1190,6 +1268,21 @@ class CoomDLHelper:
                 await send_status_message(self._listener.message)
 
     async def add_download(self, path: str, options: dict = None):
+        task_id = generate_task_id(
+            self._listener.link,
+            getattr(self._listener, "media_filter", "all"),
+            getattr(self._listener, "user_id", 0),
+        )
+        if task_id in ACTIVE_COOM_TASKS:
+            await self._listener.on_download_error("This CoomDL batch is already running or queued.")
+            return
+        ACTIVE_COOM_TASKS.add(task_id)
+        try:
+            await self._queue_download(path, options)
+        finally:
+            ACTIVE_COOM_TASKS.discard(task_id)
+
+    async def _queue_download(self, path: str, options: dict | None):
         self._gid = token_urlsafe(10)
         self._user_opts = options or {}
         self._user_set_name = bool(self._listener.name)
@@ -1204,7 +1297,7 @@ class CoomDLHelper:
             await self._listener.on_download_error(msg, button)
             return
 
-        add_to_queue, event = await check_running_tasks(self._listener)
+        add_to_queue, event = await check_running_tasks(self._listener, check_space=not staging_root())
         if add_to_queue:
             LOGGER.info(f"Added to Queue/Download: {self._listener.name}")
             async with task_dict_lock:
@@ -1236,10 +1329,31 @@ class CoomDLHelper:
             user_id = getattr(self._listener, "user_id", 0)
             self._task_id = generate_task_id(self._listener.link, media_filter, user_id)
 
-            extracted = await extractor.extract(
-                self._listener.link, max_posts=max_limit, media_filter=media_filter
-            )
+            try:
+                extracted = await extractor.extract(
+                    self._listener.link, max_posts=max_limit, media_filter=media_filter
+                )
+            except Exception:
+                if not DownloadJob:
+                    raise
+                LOGGER.warning("Native media extraction failed; trying gallery-dl", exc_info=True)
+                extracted = {}
+            if self._listener.is_cancelled:
+                await self._release_queue_slots()
+                return
             items = extracted.get("items", [])
+
+            if staging_root() or getattr(self._listener, "use_temporary_storage", False) is True:
+                # Native results may omit byte counts. Use the video count to
+                # decide where to stage the batch without probing every URL.
+                video_count = sum(
+                    item.get("is_hls") is True or ospath.splitext(item.get("filename", ""))[1].lower() in VIDEO_EXTS
+                    for item in items
+                )
+                estimated_size = video_count * 32 * 1024 ** 2
+                working_size = min(estimated_size, GIB) if self._listener.is_leech is True else estimated_size
+                path = reserve_staging(self._listener, path, size=estimated_size, working_size=working_size)
+                await check_download_space(self._listener)
 
             if items:
                 LOGGER.info(f"CoomDL API extracted {len(items)} items for {extracted.get('creator')} (filter: {media_filter})")
@@ -1252,9 +1366,20 @@ class CoomDLHelper:
                 # Check if previous interrupted task exists and migrate files
                 prev_task = await CoomTaskManager.get_task(self._task_id)
                 if not prev_task:
-                    prev_task = await CoomTaskManager.find_task_by_url(self._listener.link, media_filter, user_id)
+                    candidate = await CoomTaskManager.find_task_by_url(self._listener.link, media_filter, user_id)
+                    if candidate and candidate.get("status") in ("interrupted", "failed"):
+                        prev_task = candidate
 
-                if prev_task:
+                reset_cp = getattr(self._listener, "reset_checkpoint", False)
+                is_leech = getattr(self._listener, "is_leech", False)
+                up_dest = getattr(self._listener, "up_dest", "")
+                reuse_checkpoint = (
+                    prev_task
+                    and not reset_cp
+                    and prev_task.get("is_leech", False) == is_leech
+                    and prev_task.get("up_dest", "") == up_dest
+                )
+                if reuse_checkpoint:
                     prev_target = prev_task.get("target_dir")
                     if prev_target and ospath.isdir(prev_target) and prev_target != target_dir:
                         LOGGER.info(f"Migrating files from previous directory {prev_target} -> {target_dir}")
@@ -1267,8 +1392,7 @@ class CoomDLHelper:
                                 except Exception as me:
                                     LOGGER.debug(f"File migration failed: {me}")
 
-                reset_cp = getattr(self._listener, "reset_checkpoint", False)
-                comp_files = [] if reset_cp else (prev_task.get("completed_filenames", []) if prev_task else [])
+                comp_files = prev_task.get("completed_filenames", []) if reuse_checkpoint else []
 
                 # Save task state before downloading
                 await CoomTaskManager.save_task({
@@ -1276,18 +1400,30 @@ class CoomDLHelper:
                     "url": self._listener.link,
                     "media_filter": media_filter,
                     "user_id": user_id,
-                    "is_leech": getattr(self._listener, "is_leech", False),
-                    "up_dest": getattr(self._listener, "up_dest", ""),
+                    "is_leech": is_leech,
+                    "up_dest": up_dest,
                     "title": extracted.get("title", ""),
                     "creator": extracted.get("creator", ""),
                     "folder": self._listener.name,
                     "target_dir": target_dir,
                     "total_items": len(items),
+                    "use_temporary_storage": getattr(self._listener, "use_temporary_storage", False) is True,
                     "completed_filenames": comp_files,
+                    "media_cooldowns": {
+                        host: deadline
+                        for host, deadline in ((prev_task or {}).get("media_cooldowns") or {}).items()
+                        if deadline > time.time()
+                    },
                     "status": "downloading",
                 })
 
                 await self._download_direct_items(items, target_dir, self._task_id)
+                if not self._listener.is_cancelled and self._completed_count < len(items):
+                    detail = self._last_download_error or "Check the source link and try again."
+                    raise RuntimeError(
+                        f"Completed {self._completed_count}/{len(items)} files. "
+                        f"{detail} Use /coomresume to continue from the checkpoint."
+                    )
             else:
                 LOGGER.info("Direct CoomDL extraction had no items; attempting gallery-dl fallback...")
                 await sync_to_async(self._download_via_gallery_dl, path)
@@ -1332,16 +1468,188 @@ class CoomDLHelper:
         except Exception as e:
             if not self._listener.is_cancelled:
                 LOGGER.error(f"CoomDL execution error: {e}")
-                if self._task_id:
-                    try:
-                        await CoomTaskManager.update_task_status(self._task_id, "interrupted")
-                    except Exception:
-                        pass
                 await self._on_download_error(str(e))
+
+    async def _download_hls(self, url, part_file):
+        process = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-y", "-nostdin", "-nostats", "-xerror",
+            "-loglevel", "repeat+level+trace",
+            "-rw_timeout", "30000000",
+            "-http_persistent", "1", "-http_multiple", "0",
+            "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
+            "-headers", f"Referer: https://hotleak.vip/\r\nUser-Agent: {CoomDLExtractor.HEADERS['User-Agent']}\r\n",
+            "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc",
+            "-movflags", "+faststart", "-f", "mp4", part_file,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        )
+        diagnostics = asyncio.create_task(self._read_hls_diagnostics(process.stderr))
+        last_size = 0
+        last_progress = time.monotonic()
+        try:
+            while not diagnostics.done():
+                await asyncio.wait({diagnostics}, timeout=1)
+                if self._listener.is_cancelled:
+                    return
+                check_staging_space(getattr(self._listener, "dir", None))
+                size = ospath.getsize(part_file) if ospath.exists(part_file) else 0
+                if size > last_size:
+                    self._downloaded_bytes += size - last_size
+                    last_size = size
+                    last_progress = time.monotonic()
+                elif time.monotonic() - last_progress > 120:
+                    raise RuntimeError("FFmpeg made no download progress for 120 seconds.")
+
+            detail = diagnostics.result()
+            if await process.wait():
+                raise RuntimeError(f"FFmpeg exited {process.returncode}. {detail}")
+        finally:
+            if process.returncode is None:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+            diagnostics.cancel()
+            await asyncio.gather(diagnostics, return_exceptions=True)
+            await process.communicate()
+
+    @staticmethod
+    async def _read_hls_diagnostics(stderr):
+        # FFmpeg reports response headers at trace level. Consume them without
+        # logging them so cookies and signed URLs stay out of bot output.
+        limited_context = None
+        limited = False
+        retry_after = None
+        detail = ""
+        async for line in stderr:
+            header = HLS_HEADER.match(line)
+            if header:
+                context, value = header.groups()
+                if HLS_429_STATUS.match(value):
+                    limited = True
+                    limited_context = context
+                elif limited_context == context:
+                    if not value:
+                        raise MediaRateLimitError(retry_after)
+                    if value.lower().startswith(b"retry-after:"):
+                        retry_after = value.split(b":", 1)[1].strip().decode("ascii", "replace")
+                continue
+            if b"[warning]" in line or b"[error]" in line:
+                if HLS_RATE_LIMIT.search(line):
+                    limited = True
+                elif not limited and HLS_SEGMENT_FAILURE.search(line):
+                    raise RuntimeError("FFmpeg could not read a required HLS segment.")
+                detail = MEDIA_URL.sub("[media URL]", line.decode("utf-8", "replace")).strip()[:300]
+        if limited:
+            raise MediaRateLimitError(retry_after)
+        return detail
+
+    async def _download_file(self, client, item, dest_file, task_id, cooldowns):
+        url = item["url"]
+        parsed_url = urlparse(url)
+        is_hls = item.get("is_hls", False) or parsed_url.path.lower().endswith(".m3u8")
+        if is_hls and not shutil.which("ffmpeg"):
+            raise RuntimeError("FFmpeg is required to download HLS videos.")
+
+        part_file = f"{dest_file}.part"
+        hostname = parsed_url.hostname or ""
+        host = MEDIA_HOSTS[hostname]
+        saved_delay = cooldowns.get(hostname, 0) - time.time()
+        if saved_delay > 0 and cooldowns[hostname] > host.retry_at:
+            host.retry_at = cooldowns[hostname]
+            host.slow_until = time.monotonic() + saved_delay + 600
+        rate_limits = 0
+        cooldown_used = 0
+        failures = 0
+        while not self._listener.is_cancelled:
+            async with host.lock:
+                delay = max(0, ceil(host.retry_at - time.time()))
+                if not delay:
+                    await self._wait_or_cancel(max(0, host.next_start - time.monotonic()))
+                    if self._listener.is_cancelled:
+                        return False
+                    attempt_bytes = self._downloaded_bytes
+                    published = False
+                    try:
+                        check_staging_space(getattr(self._listener, "dir", None))
+                        if is_hls:
+                            await self._download_hls(url, part_file)
+                        else:
+                            async with client.stream("GET", url) as resp:
+                                if resp.status_code == 429 or (
+                                    resp.status_code == 503 and "Retry-After" in resp.headers
+                                ):
+                                    raise MediaRateLimitError(
+                                        resp.headers.get("Retry-After"), status=resp.status_code
+                                    )
+                                if resp.status_code != 200:
+                                    resp.raise_for_status()
+                                    raise RuntimeError(f"Unexpected HTTP {resp.status_code} for full media.")
+                                with open(part_file, "wb", buffering=1048576) as output:
+                                    async for chunk in resp.aiter_bytes(chunk_size=1048576):
+                                        if self._listener.is_cancelled:
+                                            return False
+                                        check_staging_space(getattr(self._listener, "dir", None))
+                                        output.write(chunk)
+                                        self._downloaded_bytes += len(chunk)
+
+                        if self._listener.is_cancelled:
+                            return False
+                        size = ospath.getsize(part_file) if ospath.exists(part_file) else 0
+                        if not size:
+                            raise RuntimeError("The media server returned an empty file.")
+                        os.replace(part_file, dest_file)
+                        self._downloaded_bytes = attempt_bytes + size
+                        published = True
+                        return True
+                    except MediaRateLimitError as error:
+                        fallback = RATE_LIMIT_COOLDOWN * 2 ** rate_limits
+                        rate_limits += 1
+                        delay = error.delay if error.delay is not None else fallback
+                        host.retry_at = time.time() + delay
+                        host.slow_until = time.monotonic() + delay + 600
+                        cooldowns[hostname] = host.retry_at
+                        if task_id:
+                            await CoomTaskManager.update_task(task_id, {"media_cooldowns": cooldowns.copy()})
+                        if rate_limits > MAX_RATE_LIMIT_RETRIES or cooldown_used + delay > MAX_AUTOMATIC_COOLDOWN:
+                            raise MediaRateLimitError(delay, status=error.status) from None
+                        LOGGER.warning(
+                            "CoomDL media returned HTTP %s. Retrying the same file after a %ss cooldown (%s/%s).",
+                            error.status, delay, rate_limits, MAX_RATE_LIMIT_RETRIES,
+                        )
+                    except StagingError:
+                        raise
+                    except (httpx.HTTPError, OSError, RuntimeError) as error:
+                        if isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS):
+                            raise
+                        failures += 1
+                        retryable = not isinstance(error, httpx.HTTPStatusError) or error.response.status_code in (
+                            408, 425, 500, 502, 503, 504,
+                        )
+                        if failures >= 3 or not retryable:
+                            self._last_download_error = MEDIA_URL.sub("[media URL]", str(error))
+                            return False
+                    finally:
+                        now = time.monotonic()
+                        interval = MEDIA_SLOW_INTERVAL if now < host.slow_until else MEDIA_START_INTERVAL
+                        host.next_start = now + interval
+                        if not published:
+                            self._downloaded_bytes = attempt_bytes
+                            try:
+                                os.unlink(part_file)
+                            except FileNotFoundError:
+                                pass
+
+            if delay:
+                if cooldown_used + delay > MAX_AUTOMATIC_COOLDOWN:
+                    raise MediaRateLimitError(delay)
+                cooldown_used += delay
+                await self._wait_for_rate_limit(delay)
+            else:
+                await self._wait_or_cancel(2 ** failures)
+        return False
 
     async def _download_direct_items(self, items: list, target_dir: str, task_id: str = ""):
         self._total_items = len(items)
-        has_ffmpeg = bool(shutil.which("ffmpeg"))
         is_leech = getattr(self._listener, "is_leech", False) is True
         reset_cp = getattr(self._listener, "reset_checkpoint", False)
 
@@ -1351,110 +1659,24 @@ class CoomDLHelper:
             uploader = TelegramUploader(self._listener, target_dir)
             self._uploader = uploader
 
-        completed_set = set()
-        if task_id and not reset_cp:
-            task_info = await CoomTaskManager.get_task(task_id)
-            if task_info:
-                completed_set = set(task_info.get("completed_filenames", []))
+        task_info = (await CoomTaskManager.get_task(task_id) or {}) if task_id else {}
+        completed_set = set() if reset_cp else set(task_info.get("completed_filenames", []))
+        cooldowns = dict(task_info.get("media_cooldowns") or {})
+        existing_files = {}
+        if not reset_cp:
+            for filename in listdir(target_dir):
+                prefix, _, base_name = filename.partition("_")
+                file_path = ospath.join(target_dir, filename)
+                if prefix.isdecimal() and not filename.endswith(".part") and ospath.isfile(file_path):
+                    if ospath.getsize(file_path) > 0:
+                        existing_files[base_name] = file_path
 
         client_kwargs = {
             "timeout": httpx.Timeout(45.0, connect=20.0, read=60.0, write=60.0, pool=60.0),
             "follow_redirects": True,
             "headers": {**CoomDLExtractor.HEADERS, "Connection": "keep-alive"},
-            "limits": httpx.Limits(max_keepalive_connections=50, max_connections=50, keepalive_expiry=120.0),
+            "limits": httpx.Limits(max_keepalive_connections=4, max_connections=4, keepalive_expiry=120.0),
         }
-
-        async def _download_single_item(client, item, dest_file, part_file, idx):
-            url = item["url"]
-            is_hls = (item.get("is_hls", False) or ".m3u8" in url) and has_ffmpeg
-            downloaded = False
-            for attempt in range(3):
-                if self._listener.is_cancelled:
-                    break
-                try:
-                    if is_hls:
-                        cmd = [
-                            "ffmpeg", "-y", "-nostdin",
-                            "-http_persistent", "1",
-                            "-reconnect", "1",
-                            "-reconnect_streamed", "1",
-                            "-reconnect_delay_max", "5",
-                            "-threads", "4",
-                            "-headers", f"Referer: https://hotleak.vip/\r\nUser-Agent: {CoomDLExtractor.HEADERS['User-Agent']}\r\n",
-                            "-i", url,
-                            "-c", "copy",
-                            "-bsf:a", "aac_adtstoasc",
-                            "-movflags", "+faststart",
-                            part_file,
-                        ]
-                        proc = await asyncio.create_subprocess_exec(
-                            *cmd,
-                            stdout=asyncio.subprocess.DEVNULL,
-                            stderr=asyncio.subprocess.DEVNULL,
-                        )
-                        last_part_sz = 0
-                        while proc.returncode is None:
-                            if self._listener.is_cancelled:
-                                try:
-                                    proc.terminate()
-                                    await proc.wait()
-                                except Exception:
-                                    pass
-                                if ospath.exists(part_file):
-                                    try:
-                                        os.remove(part_file)
-                                    except Exception:
-                                        pass
-                                return False
-                            try:
-                                await asyncio.wait_for(proc.wait(), timeout=1.0)
-                            except asyncio.TimeoutError:
-                                if ospath.exists(part_file):
-                                    cur_sz = ospath.getsize(part_file)
-                                    diff = cur_sz - last_part_sz
-                                    if diff > 0:
-                                        self._downloaded_bytes += diff
-                                        last_part_sz = cur_sz
-
-                        if proc.returncode == 0 and ospath.exists(part_file) and ospath.getsize(part_file) > 0:
-                            cur_sz = ospath.getsize(part_file)
-                            diff = cur_sz - last_part_sz
-                            if diff > 0:
-                                self._downloaded_bytes += diff
-                            rename(part_file, dest_file)
-                            downloaded = True
-                            break
-                        else:
-                            if ospath.exists(part_file):
-                                try:
-                                    os.remove(part_file)
-                                except Exception:
-                                    pass
-                    else:
-                        async with client.stream("GET", url) as resp:
-                            if resp.status_code != 200:
-                                continue
-
-                            with open(part_file, "wb", buffering=1048576) as f:
-                                async for chunk in resp.aiter_bytes(chunk_size=1048576):
-                                    if self._listener.is_cancelled:
-                                        break
-                                    f.write(chunk)
-                                    self._downloaded_bytes += len(chunk)
-
-                            if not self._listener.is_cancelled and ospath.exists(part_file) and ospath.getsize(part_file) > 0:
-                                rename(part_file, dest_file)
-                                downloaded = True
-                                break
-                except Exception as dl_err:
-                    LOGGER.debug(f"Attempt {attempt + 1} failed for {url}: {dl_err}")
-                    if ospath.exists(part_file):
-                        try:
-                            os.remove(part_file)
-                        except Exception:
-                            pass
-                    await asyncio.sleep(0.5)
-            return downloaded
 
         if uploader is not None:
             # Overlapped double-buffering pipeline for Leech tasks:
@@ -1462,15 +1684,17 @@ class CoomDLHelper:
             # disk_slots bounds disk usage so at most 2 files can exist on disk at any instant.
             upload_queue = asyncio.Queue(maxsize=1)
             disk_slots = asyncio.Semaphore(2)
+            download_error = None
 
             async def download_worker(client):
+                nonlocal download_error
                 for idx, item in enumerate(items, 1):
                     if self._listener.is_cancelled:
                         break
 
                     base_name = item.get("filename") or f"file_{idx}"
-                    dest_file = ospath.join(target_dir, f"{idx:03d}_{base_name}")
-                    part_file = f"{dest_file}.part"
+                    existing_file = existing_files.get(base_name)
+                    dest_file = existing_file or ospath.join(target_dir, f"{idx:03d}_{base_name}")
 
                     if base_name in completed_set:
                         LOGGER.info(f"Skipping already completed/uploaded item {idx}/{len(items)}: {base_name}")
@@ -1487,9 +1711,14 @@ class CoomDLHelper:
                     self._listener.batch_item_index = idx - 1
                     self._listener.batch_total = len(items)
 
-                    downloaded = await _download_single_item(client, item, dest_file, part_file, idx)
+                    try:
+                        downloaded = existing_file or await self._download_file(client, item, dest_file, task_id, cooldowns)
+                    except (MediaRateLimitError, StagingError) as error:
+                        disk_slots.release()
+                        download_error = error
+                        break
                     if downloaded and ospath.isfile(dest_file):
-                        await upload_queue.put((item, dest_file, base_name, idx))
+                        await upload_queue.put((dest_file, base_name, idx))
                     else:
                         disk_slots.release()
                         if not self._listener.is_cancelled:
@@ -1506,7 +1735,7 @@ class CoomDLHelper:
                         upload_queue.task_done()
                         break
 
-                    item, dest_file, base_name, idx = q_data
+                    dest_file, base_name, idx = q_data
                     try:
                         if not self._listener.is_cancelled:
                             self._current_action = "upload"
@@ -1516,13 +1745,33 @@ class CoomDLHelper:
                                     await CoomTaskManager.mark_file_completed(task_id, base_name)
                                 self._completed_count += 1
                             else:
+                                self._last_download_error = f"Telegram upload failed for item {idx}."
+                                self._skipped_count += 1
                                 LOGGER.warning(f"Failed to upload item {idx}: {base_name}")
                     finally:
                         disk_slots.release()
                         upload_queue.task_done()
 
             async with httpx.AsyncClient(**client_kwargs) as client:
-                await asyncio.gather(download_worker(client), upload_worker())
+                workers = [
+                    asyncio.create_task(download_worker(client)),
+                    asyncio.create_task(upload_worker()),
+                ]
+                try:
+                    await asyncio.gather(*workers)
+                except BaseException:
+                    # An HTTP/HLS failure must not leave the upload worker
+                    # waiting forever for the next file or sentinel.
+                    for worker in workers:
+                        worker.cancel()
+                    await asyncio.gather(*workers, return_exceptions=True)
+                    raise
+
+            if download_error is not None:
+                raise download_error
+
+            if self._listener.is_cancelled or self._completed_count < len(items):
+                return
 
             if uploader._total_files > 0:
                 await uploader.finish_upload()
@@ -1536,6 +1785,8 @@ class CoomDLHelper:
                 if task_id:
                     await CoomTaskManager.update_task_status(task_id, "completed")
                 await self._release_queue_slots()
+                if is_staged(getattr(self._listener, "dir", None)):
+                    await clean_download(self._listener.dir)
                 await self._listener.clean()
                 self._leech_uploaded = True
 
@@ -1547,10 +1798,10 @@ class CoomDLHelper:
                         break
 
                     base_name = item.get("filename") or f"file_{idx}"
-                    dest_file = ospath.join(target_dir, f"{idx:03d}_{base_name}")
-                    part_file = f"{dest_file}.part"
+                    existing_file = existing_files.get(base_name)
+                    dest_file = existing_file or ospath.join(target_dir, f"{idx:03d}_{base_name}")
 
-                    if base_name in completed_set:
+                    if base_name in completed_set and existing_file:
                         LOGGER.info(f"Skipping already completed item {idx}/{len(items)}: {base_name}")
                         self._completed_count += 1
                         continue
@@ -1560,7 +1811,7 @@ class CoomDLHelper:
                     self._listener.batch_item_index = idx - 1
                     self._listener.batch_total = len(items)
 
-                    downloaded = await _download_single_item(client, item, dest_file, part_file, idx)
+                    downloaded = existing_file or await self._download_file(client, item, dest_file, task_id, cooldowns)
                     if downloaded and ospath.isfile(dest_file):
                         self._completed_count += 1
                         if task_id:
@@ -1667,6 +1918,7 @@ class CoomDLHelper:
 
     async def cancel_task(self):
         self._listener.is_cancelled = True
+        self._cancel_event.set()
         LOGGER.info(f"Cancelling CoomDL task: {self._listener.name}")
         if self._task_id:
             try:

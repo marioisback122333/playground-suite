@@ -9,6 +9,7 @@ from gallery_dl.job import DownloadJob
 from gallery_dl.output import NullOutput
 
 from .... import task_dict_lock, task_dict
+from ...ext_utils.large_file_staging import stage_download
 from ...ext_utils.bot_utils import sync_to_async, async_to_sync
 from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
 from ...mirror_leech_utils.status_utils.queue_status import QueueStatus
@@ -366,6 +367,10 @@ class GalleryDLHelper:
         msg, button = await stop_duplicate_check(self._listener)
         if msg:
             await self._listener.on_download_error(msg, button)
+            return
+
+        path = await stage_download(self._listener, path)
+        if path is None:
             return
 
         add_to_queue, event = await check_running_tasks(self._listener)

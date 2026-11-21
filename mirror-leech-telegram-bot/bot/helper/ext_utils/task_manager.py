@@ -15,6 +15,7 @@ from ..mirror_leech_utils.gdrive_utils.search import GoogleDriveSearch
 from .bot_utils import sync_to_async, get_telegraph_list
 from .files_utils import get_base_name
 from .links_utils import is_gdrive_id
+from .large_file_staging import is_staged
 from .exceptions import LowDiskSpaceException
 from .resource_policy import queue_is_full, required_free_gb
 
@@ -59,9 +60,9 @@ async def stop_duplicate_check(listener):
     return False, None
 
 
-async def check_running_tasks(listener, state="dl"):
+async def check_download_space(listener):
     minimum_free_gb = max(0, float(getattr(Config, "MIN_FREE_SPACE_GB", 0) or 0))
-    if state == "dl" and minimum_free_gb:
+    if minimum_free_gb and not is_staged(getattr(listener, "dir", None)):
         free_gb = get_free_space_gb()
         required_gb = required_free_gb(minimum_free_gb, getattr(listener, "size", 0))
         if free_gb < required_gb:
@@ -72,6 +73,10 @@ async def check_running_tasks(listener, state="dl"):
             )
             await listener.on_download_error(message)
             raise LowDiskSpaceException(message)
+
+async def check_running_tasks(listener, state="dl", *, check_space=True):
+    if state == "dl" and check_space:
+        await check_download_space(listener)
 
     all_limit = Config.QUEUE_ALL
     state_limit = Config.QUEUE_DOWNLOAD if state == "dl" else Config.QUEUE_UPLOAD

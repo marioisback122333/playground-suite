@@ -1,5 +1,5 @@
 from aioshutil import rmtree as aiormtree, move
-from asyncio import create_subprocess_exec, wait_for
+from asyncio import create_subprocess_exec, gather, wait_for
 from asyncio.subprocess import PIPE
 from shlex import quote as shlex_quote
 from magic import Magic
@@ -160,6 +160,8 @@ async def clean_target(opath):
 
 
 async def clean_download(opath):
+    from .large_file_staging import release_staging
+
     if await aiopath.exists(opath):
         LOGGER.info(f"Cleaning Download: {opath}")
         try:
@@ -169,6 +171,7 @@ async def clean_download(opath):
                 await remove(opath)
         except Exception as e:
             LOGGER.error(str(e))
+    release_staging(opath)
 
 
 async def prepare_download_directory():
@@ -179,10 +182,38 @@ async def prepare_download_directory():
         await TorrentManager.pause_all()
         await aiomakedirs(DOWNLOAD_DIR, exist_ok=True)
         LOGGER.info("Preserving download files; existing backend transfers paused for recovery")
+        await remove_stale_backend_transfers()
+        await clean_stale_staging()
+
+
+async def remove_stale_backend_transfers():
+    from .large_file_staging import is_staging_path, staging_root
+
+    if not staging_root():
+        return
+    try:
+        torrents, waiting = await gather(
+            TorrentManager.qbittorrent.torrents.info(),
+            TorrentManager.aria2.tellWaiting(0, 1000),
+        )
+        stale = [torrent.hash for torrent in torrents if is_staging_path(torrent.save_path)]
+        if stale:
+            await TorrentManager.qbittorrent.torrents.delete(stale, False)
+        await gather(*(TorrentManager.aria2_remove(job) for job in waiting if is_staging_path(job.get("dir"))))
+    except Exception as error:
+        LOGGER.warning(f"Could not remove stale temporary transfers: {error}")
+
+
+async def clean_stale_staging():
+    from .large_file_staging import stale_staging_paths
+
+    for task_dir in stale_staging_paths():
+        await clean_download(task_dir)
 
 
 async def clean_all():
     await TorrentManager.remove_all()
+    await clean_stale_staging()
     LOGGER.info("Cleaning Download Directory")
     if await aiopath.exists(DOWNLOAD_DIR):
         for item in await listdir(DOWNLOAD_DIR):

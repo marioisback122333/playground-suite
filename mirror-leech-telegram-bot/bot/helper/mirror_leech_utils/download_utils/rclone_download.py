@@ -4,6 +4,7 @@ from secrets import token_urlsafe
 from aiofiles.os import remove
 
 from .... import task_dict, task_dict_lock, LOGGER
+from ...ext_utils.large_file_staging import stage_download
 from ...ext_utils.bot_utils import cmd_exec
 from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
 from ...mirror_leech_utils.rclone_utils.transfer import RcloneTransferHelper
@@ -94,6 +95,10 @@ async def add_rclone_download(listener, path):
         if msg:
             await listener.on_download_error(msg, button)
             return
+
+    path = await stage_download(listener, path)
+    if path is None:
+        return
 
     add_to_queue, event = await check_running_tasks(listener)
     if add_to_queue:

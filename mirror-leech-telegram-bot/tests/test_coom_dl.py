@@ -735,6 +735,323 @@ def test_sanitize_filename_security():
     assert sanitize_filename("safe_video-123.mp4") == "safe_video-123.mp4"
 
 
+@pytest.fixture
+def media_clock(monkeypatch):
+    from collections import defaultdict
+    from types import SimpleNamespace
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+
+    now = [1_800_000_000]
+    monkeypatch.setattr(cdl, "time", SimpleNamespace(time=lambda: now[0], monotonic=lambda: now[0]))
+    monkeypatch.setattr(cdl, "MEDIA_HOSTS", defaultdict(cdl.MediaHost))
+    monkeypatch.setattr(cdl, "MEDIA_START_INTERVAL", 0)
+    monkeypatch.setattr(cdl, "MEDIA_SLOW_INTERVAL", 0)
+
+    async def advance(seconds):
+        now[0] += seconds
+
+    return AsyncMock(side_effect=advance)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_leech", [False, True])
+async def test_rate_limited_files_retry_independently(tmp_path, monkeypatch, media_clock, is_leech):
+    from collections import Counter
+    import httpx
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+    import bot.helper.mirror_leech_utils.upload_utils.telegram_uploader as upload
+
+    requests = Counter()
+    def respond(request):
+        path = request.url.path
+        requests[path] += 1
+        if requests[path] <= 2:
+            return httpx.Response(429)
+        return httpx.Response(200, content=b"media")
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(cdl.httpx, "AsyncClient", lambda **kwargs: client(
+        **kwargs, transport=httpx.MockTransport(respond),
+    ))
+    uploader = MagicMock(_total_files=1, upload_single_file=AsyncMock(return_value=True), finish_upload=AsyncMock())
+    monkeypatch.setattr(upload, "TelegramUploader", lambda *args: uploader)
+    helper = CoomDLHelper(MagicMock(is_cancelled=False, is_leech=is_leech, reset_checkpoint=False))
+    monkeypatch.setattr(helper, "_wait_for_rate_limit", media_clock)
+
+    await helper._download_direct_items([
+        {"url": f"https://media.example/{i}.mp4", "filename": f"{i}.mp4"} for i in range(2)
+    ], str(tmp_path))
+
+    assert requests == {"/0.mp4": 3, "/1.mp4": 3}
+    assert [call.args[0] for call in media_clock.await_args_list] == [120, 240, 120, 240]
+    assert helper._completed_count == 2
+    if is_leech:
+        uploader.finish_upload.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_long_cooldown_survives_restart_and_preserves_existing_mirror_files(tmp_path, monkeypatch, media_clock):
+    from collections import defaultdict
+    import httpx
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+
+    first = tmp_path / "001_first.mp4"
+    first.write_bytes(b"existing")
+    items = [{"url": f"https://media.example/{name}.mp4", "filename": f"{name}.mp4"}
+             for name in ("first", "second")]
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.path)
+        return httpx.Response(429, headers={"Retry-After": "3600"})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(cdl.httpx, "AsyncClient", lambda **kwargs: client(
+        **kwargs, transport=httpx.MockTransport(respond),
+    ))
+    checkpoint = {"completed_filenames": ["first.mp4"]}
+    async def save(_, updates):
+        checkpoint.update(updates)
+
+    monkeypatch.setattr(cdl.CoomTaskManager, "get_task", AsyncMock(return_value=checkpoint))
+    monkeypatch.setattr(cdl.CoomTaskManager, "update_task", save)
+    monkeypatch.setattr(cdl.CoomTaskManager, "mark_file_completed", AsyncMock())
+
+    for _ in range(2):
+        monkeypatch.setattr(cdl, "MEDIA_HOSTS", defaultdict(cdl.MediaHost))
+        helper = CoomDLHelper(MagicMock(is_cancelled=False, is_leech=False, reset_checkpoint=False))
+        monkeypatch.setattr(helper, "_wait_for_rate_limit", media_clock)
+        with pytest.raises(cdl.MediaRateLimitError, match="3600 seconds"):
+            await helper._download_direct_items(items, str(tmp_path), "test")
+        assert helper._completed_count == 1
+
+    assert requests == ["/second.mp4"]
+    assert first.read_bytes() == b"existing"
+    assert list(tmp_path.iterdir()) == [first]
+    media_clock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_batches_share_media_host_cooldown(tmp_path, monkeypatch):
+    from collections import defaultdict
+    import httpx
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+
+    waiting = asyncio.Event()
+    both_waiting = asyncio.Event()
+    release = asyncio.Event()
+    requests = []
+    waiters = set()
+    monkeypatch.setattr(cdl, "MEDIA_HOSTS", defaultdict(cdl.MediaHost))
+    monkeypatch.setattr(cdl, "MEDIA_START_INTERVAL", 0)
+    monkeypatch.setattr(cdl, "MEDIA_SLOW_INTERVAL", 0)
+
+    def respond(request):
+        requests.append(request.url.path)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "5"})
+        return httpx.Response(200, content=b"media")
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(cdl.httpx, "AsyncClient", lambda **kwargs: client(
+        **kwargs, transport=httpx.MockTransport(respond),
+    ))
+
+    async def hold(_):
+        waiters.add(asyncio.current_task())
+        waiting.set()
+        if len(waiters) == 2:
+            both_waiting.set()
+        await release.wait()
+
+    async def download(name):
+        folder = tmp_path / name
+        folder.mkdir()
+        helper = CoomDLHelper(MagicMock(is_cancelled=False, is_leech=False, reset_checkpoint=False))
+        monkeypatch.setattr(helper, "_wait_for_rate_limit", hold)
+        await helper._download_direct_items([
+            {"url": f"https://media.example/{name}.mp4", "filename": f"{name}.mp4"}
+        ], str(folder))
+
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(download("first"))
+        await asyncio.wait_for(waiting.wait(), 2)
+        tasks.create_task(download("second"))
+        await asyncio.wait_for(both_waiting.wait(), 2)
+        assert requests == ["/first.mp4"]
+        cdl.MEDIA_HOSTS["media.example"].retry_at = 0
+        release.set()
+
+    assert sorted(requests) == ["/first.mp4", "/first.mp4", "/second.mp4"]
+
+
+@pytest.mark.asyncio
+async def test_cancel_releases_cooldown():
+    listener = MagicMock(is_cancelled=False, on_download_error=AsyncMock())
+    helper = CoomDLHelper(listener)
+    waiting = asyncio.create_task(helper._wait_for_rate_limit(120))
+    await asyncio.sleep(0)
+    assert helper.retry_in > 0
+    await helper.cancel_task()
+    await asyncio.wait_for(waiting, timeout=1)
+    assert not helper.retry_in
+    assert listener.is_cancelled
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rate_limit_at", [None, "playlist", "segment", "first request", "segment forbidden"])
+async def test_hls_download_writes_playable_mp4_through_part_file(tmp_path, rate_limit_at, monkeypatch, media_clock):
+    import functools
+    import json
+    import shutil
+    import subprocess
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from bot.helper.mirror_leech_utils.download_utils.coom_dl_download import MediaRateLimitError
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("Requires the bot image's FFmpeg tools")
+    fixtures = tmp_path / "fixtures"
+    fixtures.mkdir()
+    output = tmp_path / "output"
+    output.mkdir()
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=160x90:rate=5",
+        "-f", "lavfi", "-i", "sine=frequency=440", "-t", "2",
+        "-c:v", "libx264", "-threads", "1", "-g", "5", "-c:a", "aac", "-hls_time", "1",
+        "-hls_playlist_type", "vod", str(fixtures / "stream.m3u8"),
+    ], check=True, capture_output=True)
+
+    requests = []
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            requests.append(self.path)
+            if (
+                rate_limit_at == "playlist"
+                or (rate_limit_at == "first request" and len(requests) == 1)
+                or (rate_limit_at == "segment" and self.path.endswith("stream1.ts"))
+            ):
+                self.send_response(429)
+                self.send_header("Retry-After", "7")
+                self.end_headers()
+                return
+            if rate_limit_at == "segment forbidden" and self.path.endswith("stream1.ts"):
+                self.send_error(403)
+                return
+            super().do_GET()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        listener = MagicMock(is_cancelled=False, is_leech=False, reset_checkpoint=False)
+        helper = CoomDLHelper(listener)
+        download = helper._download_direct_items([{
+            "url": f"http://127.0.0.1:{server.server_port}/stream.m3u8",
+            "filename": "test.mp4", "is_hls": True,
+        }], str(output))
+        monkeypatch.setattr(helper, "_wait_for_rate_limit", media_clock)
+        monkeypatch.setattr(helper, "_wait_or_cancel", AsyncMock())
+        if rate_limit_at in ("playlist", "segment"):
+            with pytest.raises(MediaRateLimitError, match="429"):
+                await asyncio.wait_for(download, timeout=5)
+            assert [call.args[0] for call in media_clock.await_args_list] == [7, 7, 7]
+            assert requests.count("/stream.m3u8") == 4
+            assert helper.downloaded_bytes == 0
+            assert not list(output.iterdir())
+            return
+        await download
+        if rate_limit_at == "segment forbidden":
+            assert helper._completed_count == 0
+            assert not list(output.iterdir())
+            return
+        if rate_limit_at == "first request":
+            media_clock.assert_awaited_once_with(7)
+            assert requests.count("/stream.m3u8") == 2
+        else:
+            media_clock.assert_not_awaited()
+        assert helper._completed_count == 1, helper._last_download_error
+        assert not list(output.glob("*.part"))
+        result = subprocess.run([
+            "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json",
+            str(output / "001_test.mp4"),
+        ], check=True, capture_output=True, text=True)
+        info = json.loads(result.stdout)
+        assert float(info["format"]["duration"]) >= 1.5
+        assert {s["codec_type"] for s in info["streams"]} == {"audio", "video"}
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@pytest.mark.asyncio
+async def test_leech_keeps_upload_in_progress_on_rate_limit(tmp_path, monkeypatch):
+    import httpx
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+    import bot.helper.mirror_leech_utils.upload_utils.telegram_uploader as upload
+
+    request_limited = asyncio.Event()
+
+    def respond(request):
+        if request.url.path == "/first.mp4":
+            return httpx.Response(200, content=b"complete")
+        request_limited.set()
+        return httpx.Response(429, headers={"Retry-After": "3600"})
+
+    class Uploader:
+        _total_files = 0
+
+        async def upload_single_file(self, file):
+            await request_limited.wait()
+            assert Path(file).read_bytes() == b"complete"
+            self._total_files += 1
+            return True
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(cdl.httpx, "AsyncClient", lambda **kw: client(
+        **kw, transport=httpx.MockTransport(respond),
+    ))
+    monkeypatch.setattr(upload, "TelegramUploader", lambda *args: Uploader())
+    checkpoint = AsyncMock()
+    monkeypatch.setattr(cdl.CoomTaskManager, "get_task", AsyncMock(return_value=None))
+    monkeypatch.setattr(cdl.CoomTaskManager, "mark_file_completed", checkpoint)
+    listener = MagicMock(is_cancelled=False, is_leech=True, reset_checkpoint=False)
+    helper = CoomDLHelper(listener)
+    items = [{"url": f"https://media.example/{name}.mp4", "filename": f"{name}.mp4"}
+             for name in ("first", "second")]
+    with pytest.raises(cdl.MediaRateLimitError, match="429"):
+        await asyncio.wait_for(helper._download_direct_items(items, str(tmp_path), "test"), timeout=3)
+    checkpoint.assert_awaited_once_with("test", "first.mp4")
+
+
+@pytest.mark.asyncio
+async def test_all_failed_downloads_report_error_not_success(tmp_path, monkeypatch):
+    import bot.helper.mirror_leech_utils.download_utils.coom_dl_download as cdl
+    listener = MagicMock(is_cancelled=False, multi=0, media_filter="all", user_id=1)
+    listener.link = "https://hotleak.vip/example"
+    listener.on_download_complete = AsyncMock()
+    listener.on_download_error = AsyncMock()
+    helper = CoomDLHelper(listener)
+    helper._last_download_error = "Media server returned HTTP 403."
+    monkeypatch.setattr(cdl.CoomDLExtractor, "extract", AsyncMock(return_value={
+        "creator": "example", "folder": "example", "items": [{"url": "https://media.example/a.mp4"}],
+    }))
+    for name in ("get_task", "find_task_by_url"):
+        monkeypatch.setattr(cdl.CoomTaskManager, name, AsyncMock(return_value=None))
+    for name in ("save_task", "update_task_status"):
+        monkeypatch.setattr(cdl.CoomTaskManager, name, AsyncMock())
+    monkeypatch.setattr(helper, "_download_direct_items", AsyncMock())
+    monkeypatch.setattr(helper, "_release_queue_slots", AsyncMock())
+    await helper._download(str(tmp_path))
+    listener.on_download_complete.assert_not_awaited()
+    listener.on_download_error.assert_awaited_once()
+    assert "HTTP 403" in listener.on_download_error.call_args.args[0]
+
+
 @pytest.mark.anyio
 async def test_coom_preserve_directory_on_error(monkeypatch, tmp_path):
     from bot.helper.listeners.task_listener import TaskListener

@@ -795,6 +795,10 @@ class TaskListener(TaskConfig):
             LOGGER.info(
                 f"CoomDL task interrupted: Preserving download directory {self.dir} for resume checkpoint."
             )
+
+            from ..ext_utils.large_file_staging import release_staging
+
+            release_staging(self.dir, keep_files=True)
         if self.up_dir and not getattr(self, "is_coom", False):
             await clean_download(self.up_dir)
         if self.thumb and await aiopath.exists(self.thumb):

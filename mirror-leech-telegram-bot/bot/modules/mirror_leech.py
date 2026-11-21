@@ -7,7 +7,7 @@ from re import match as re_match, search as re_search, sub as re_sub
 from .. import LOGGER, bot_loop, task_dict_lock, DOWNLOAD_DIR
 from ..core.config_manager import Config
 from ..helper.ext_utils.bot_utils import (
-    get_content_type,
+    get_content_info,
     sync_to_async,
     arg_parser,
     COMMAND_USAGE,
@@ -98,6 +98,7 @@ class Mirror(TaskListener):
         input_list = text[0].split(" ")
 
         args = {
+            "-tmp": False,
             "-doc": False,
             "-med": False,
             "-d": False,
@@ -151,6 +152,7 @@ class Mirror(TaskListener):
         }
 
         arg_parser(input_list[1:], args)
+        self.use_temporary_storage = args["-tmp"]
 
         # Parse media filter
         media_filter = "all"
@@ -581,7 +583,7 @@ class Mirror(TaskListener):
                     return
 
             if isinstance(self.link, str) and not is_ytdl_link(self.link):
-                content_type = await get_content_type(self.link)
+                content_type, size = await get_content_info(self.link)
                 if content_type is None or re_match(
                     r"text/html|text/plain", content_type
                 ):
@@ -605,6 +607,8 @@ class Mirror(TaskListener):
                         await send_message(self.message, e)
                         await self.remove_from_same_dir()
                         return
+                else:
+                    self.size = size
 
         if file_ is not None:
             await TelegramDownloadHelper(self).add_download(

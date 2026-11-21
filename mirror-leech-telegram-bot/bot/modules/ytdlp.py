@@ -287,6 +287,7 @@ class YtDlp(TaskListener):
         qual = ""
 
         args = {
+            "-tmp": False,
             "-doc": False,
             "-med": False,
             "-s": False,
@@ -318,6 +319,7 @@ class YtDlp(TaskListener):
         }
 
         arg_parser(input_list[1:], args)
+        self.use_temporary_storage = args["-tmp"]
 
         try:
             self.multi = int(args["-i"])

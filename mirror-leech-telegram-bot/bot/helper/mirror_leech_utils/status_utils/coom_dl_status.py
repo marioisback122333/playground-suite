@@ -30,6 +30,8 @@ class CoomDLStatus:
         return f"{tot} items" if tot > 0 else "0 B"
 
     def status(self):
+        if getattr(self._obj, "retry_in", 0):
+            return MirrorStatus.STATUS_PAUSED
         if getattr(self._obj, "_current_action", "") == "upload":
             return MirrorStatus.STATUS_UPLOAD
         return MirrorStatus.STATUS_DOWNLOAD
@@ -61,6 +63,8 @@ class CoomDLStatus:
         return f"{get_readable_file_size(dl_spd)}/s"
 
     def eta(self):
+        if retry_in := getattr(self._obj, "retry_in", 0):
+            return f"Retry in {get_readable_time(retry_in)}"
         try:
             sz = self._obj.size
             dl_spd = getattr(self._obj, "download_speed", 0)

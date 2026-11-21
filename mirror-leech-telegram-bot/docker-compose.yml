@@ -19,6 +19,7 @@ services:
       - ${STORAGE_DIR:-../storage}:${WORKSPACE_DIR:-/workspaces/playground}/storage:rw
       - ./config.py:/app/config.py
       - ./bot:/app/bot
+      - /tmp/mirror-leech-staging:/mnt/mirror-leech-staging
       - ./yt_dlp_plugins:/app/yt_dlp_plugins:ro
       - ./cookies.txt:/app/cookies.txt
       - ./aria-nox-nzb.sh:/app/aria-nox-nzb.sh
@@ -28,6 +29,7 @@ services:
       - /tmp/jellyfin/cache:/tmp/jellyfin/cache:rw
       - bot_data:/app/accounts
     environment:
+      - LARGE_DOWNLOAD_DIR=/mnt/mirror-leech-staging
       - TZ=UTC
       - CODESPACE_NAME=${CODESPACE_NAME}
       - GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}

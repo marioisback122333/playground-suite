@@ -6,6 +6,7 @@ from yt_dlp import YoutubeDL, DownloadError
 
 
 from .... import task_dict_lock, task_dict
+from ...ext_utils.large_file_staging import stage_download
 from ...ext_utils.bot_utils import sync_to_async, async_to_sync
 from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
 from ...mirror_leech_utils.status_utils.queue_status import QueueStatus
@@ -252,6 +253,10 @@ class YoutubeDLHelper:
                 else f"{base_name[:200]}{ext}"
             )
             base_name = ospath.splitext(self._listener.name)[0]
+
+        path = await stage_download(self._listener, path)
+        if path is None:
+            return
 
         start_path = path if self.keep_thumb else f"{path}/yt-dlp-thumb"
         if self.is_playlist:

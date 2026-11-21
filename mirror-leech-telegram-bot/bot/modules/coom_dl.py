@@ -62,6 +62,7 @@ class CoomDL(TaskListener):
         input_list = text[0].split(" ")
 
         args = {
+            "-tmp": False,
             "-doc": False,
             "-med": False,
             "-b": False,
@@ -104,6 +105,7 @@ class CoomDL(TaskListener):
         }
 
         arg_parser(input_list[1:], args)
+        self.use_temporary_storage = args["-tmp"]
 
         # Support -limit or -i for post counts
         limit_val = args["-limit"] or args["-i"]
@@ -398,6 +400,7 @@ class CoomDL(TaskListener):
         self.up_dest = task_data.get("up_dest", "")
         self.is_leech = task_data.get("is_leech", True)
         self.is_resume = True
+        self.use_temporary_storage = task_data.get("use_temporary_storage", False)
 
         path = f"{DOWNLOAD_DIR}{self.mid}"
 

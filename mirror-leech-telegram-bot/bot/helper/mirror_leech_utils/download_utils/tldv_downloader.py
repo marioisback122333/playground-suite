@@ -10,6 +10,7 @@ from httpx import AsyncClient
 
 from .... import LOGGER, task_dict, task_dict_lock
 from ....core.config_manager import Config
+from ...ext_utils.large_file_staging import stage_download
 from ...ext_utils.bot_utils import cmd_exec
 from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
 from ...ext_utils.status_utils import MirrorStatus
@@ -318,6 +319,9 @@ class TldvDownloader:
 async def add_tldv_download(listener, path, headers=None):
     token = get_tldv_token(listener, headers)
 
+    path = await stage_download(listener, path)
+    if path is None:
+        return
     downloader = TldvDownloader(listener, path, token)
     gid = downloader.gid
 

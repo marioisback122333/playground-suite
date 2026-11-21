@@ -10,6 +10,7 @@ services:
     restart: unless-stopped
     network_mode: host
     environment:
+      - LARGE_DOWNLOAD_DIR=/mnt/mirror-leech-staging
       - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
       - QBITTORRENT_WEBUI_PASSWORD=${QBITTORRENT_WEBUI_PASSWORD:-}
       - ARIA2_CONNECTIONS=${ARIA2_CONNECTIONS:-8}
@@ -23,6 +24,7 @@ services:
       - ./mirror-leech-telegram-bot/credentials.json:/app/credentials.json
       - ./mirror-leech-telegram-bot/token.pickle:/app/token.pickle
       - ./storage:/storage
+      - /tmp/mirror-leech-staging:/mnt/mirror-leech-staging
       - ./tools:/suite:ro
       - ./mirror-leech-telegram-bot/qBittorrent:/app/qBittorrent
       - ./mirror-leech-telegram-bot/sabnzbd:/app/sabnzbd

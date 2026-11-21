@@ -13,6 +13,7 @@ from .... import (
 )
 from ....core.config_manager import Config
 from ....core.torrent_manager import TorrentManager
+from ...ext_utils.large_file_staging import stage_download
 from ...ext_utils.bot_utils import bt_selection_buttons
 from ...ext_utils.task_manager import check_running_tasks
 from ...listeners.qbit_listener import on_download_start
@@ -43,6 +44,10 @@ def _get_hash_file(fpath):
 
 
 async def add_qb_torrent(listener, path, ratio, seed_time):
+    path = await stage_download(listener, path)
+    if path is None:
+        return
+
     try:
         form = AddFormBuilder.with_client(TorrentManager.qbittorrent)
         if await aiopath.exists(listener.link):

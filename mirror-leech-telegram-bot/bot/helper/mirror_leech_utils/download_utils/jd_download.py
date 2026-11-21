@@ -16,6 +16,8 @@ from .... import (
     jd_listener_lock,
     jd_downloads,
 )
+from ...ext_utils.files_utils import clean_download
+from ...ext_utils.large_file_staging import StagingError, is_staged, reserve_staging
 from ...ext_utils.bot_utils import new_task
 from ....core.jdownloader_booter import jdownloader
 from ...ext_utils.task_manager import check_running_tasks, stop_duplicate_check
@@ -165,6 +167,7 @@ async def add_jd_download(listener, path):
             LOGGER.info(f"JDownloader Finished Collecting Data: {listener.link}")
             start_time = time()
             online_packages = []
+            package_folders = {}
             corrupted_packages = []
             remove_unknown = False
             name = ""
@@ -209,11 +212,7 @@ async def add_jd_download(listener, path):
                         name = pack.get("name", "").replace("/", "").split("/")[0]
                     save_to = pack["saveTo"]
                     if save_to.startswith(default_path):
-                        save_to = trim_path(save_to)
-                        await jdownloader.device.linkgrabber.set_download_directory(
-                            save_to.replace(default_path, f"{path}/", 1),
-                            [pack["uuid"]],
-                        )
+                        package_folders[pack["uuid"]] = trim_path(save_to)
 
                 if online_packages:
                     break
@@ -229,7 +228,19 @@ async def add_jd_download(listener, path):
                     )
                 raise MYJDException(error)
 
-            jd_downloads[gid]["ids"] = online_packages
+            try:
+                path = reserve_staging(listener, path)
+            except StagingError:
+                await jdownloader.device.linkgrabber.remove_links(
+                    package_ids=online_packages + corrupted_packages,
+                )
+                raise
+            jd_downloads[gid].update(ids=online_packages, path=path)
+            for package_id, destination in package_folders.items():
+                await jdownloader.device.linkgrabber.set_download_directory(
+                    destination.replace(default_path, f"{path}/", 1),
+                    [package_id],
+                )
 
             corrupted_links = []
             if remove_unknown:
@@ -265,6 +276,8 @@ async def add_jd_download(listener, path):
                     package_ids=online_packages
                 )
                 await listener.remove_from_same_dir()
+                if is_staged(listener.dir):
+                    await clean_download(listener.dir)
                 async with jd_listener_lock:
                     del jd_downloads[gid]
                 return
