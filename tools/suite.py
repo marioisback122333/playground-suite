@@ -387,7 +387,7 @@ def main():
     parser.add_argument('--start',action='store_true',help='Start services after setup')
     parser.add_argument('--overwrite',action='store_true')
     parser.add_argument('--include-media',action='store_true',help='Include saved media library in migration backup')
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     STATE.mkdir(exist_ok=True,mode=0o700)
     if args.action in ('backup','restore'):
         if len(args.names) != 1: parser.error('Provide exactly one archive path')

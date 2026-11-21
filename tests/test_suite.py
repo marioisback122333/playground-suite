@@ -102,6 +102,24 @@ def test_sqlite_wal_is_included_in_migration(workspace,tmp_path,monkeypatch):
     connection.close()
 
 
+def test_named_setup_accepts_service_after_flags(workspace, monkeypatch):
+    from unittest.mock import Mock
+
+    configure = Mock()
+    install = Mock()
+    start = Mock()
+    monkeypatch.setattr(suite, "configure", configure)
+    monkeypatch.setattr(suite, "install", install)
+    monkeypatch.setattr(suite, "start", start)
+    monkeypatch.setattr(suite.sys, "argv", ["setup.sh", "setup", "--non-interactive", "--start", "links-web"])
+
+    suite.main()
+
+    configure.assert_called_once_with(["links-web"], True)
+    install.assert_called_once_with(["links-web"])
+    start.assert_called_once_with(["links-web"])
+
+
 def test_disabled_service_is_not_started(workspace,monkeypatch):
     suite.private_json(suite.STATE/'disabled.json',{'links-bot':'rejected'})
     def unexpected_launch(*args,**kwargs):

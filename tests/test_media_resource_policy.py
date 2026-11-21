@@ -21,12 +21,26 @@ def test_disk_budget_includes_download_and_reserve():
 async def test_restart_cleanup_requires_explicit_opt_in(cleanup):
     path=ROOT/'mirror-leech-telegram-bot/bot/helper/ext_utils/files_utils.py'
     tree=ast.parse(path.read_text());function=next(node for node in tree.body if isinstance(node,ast.AsyncFunctionDef) and node.name=='prepare_download_directory')
-    clean=AsyncMock();pause=AsyncMock();mkdir=AsyncMock()
-    env={'Config':NS(CLEAN_DOWNLOADS_ON_START=cleanup),'clean_all':clean,'TorrentManager':NS(pause_all=pause),'aiomakedirs':mkdir,'DOWNLOAD_DIR':'/tmp/test','LOGGER':NS(info=lambda *a:None)}
-    exec(compile(ast.Module(body=[function],type_ignores=[]),str(path),'exec'),env)
-    await env['prepare_download_directory']()
-    assert clean.await_count==int(cleanup)
-    assert pause.await_count==int(not cleanup)
+    clean = AsyncMock()
+    pause = AsyncMock()
+    clean_staging = AsyncMock()
+    clean_staging_transfers = AsyncMock()
+    env = {
+        "Config": NS(CLEAN_DOWNLOADS_ON_START=cleanup),
+        "clean_all": clean,
+        "clean_stale_staging": clean_staging,
+        "remove_stale_backend_transfers": clean_staging_transfers,
+        "TorrentManager": NS(pause_all=pause),
+        "aiomakedirs": AsyncMock(),
+        "DOWNLOAD_DIR": "/tmp/test",
+        "LOGGER": NS(info=lambda *a: None),
+    }
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), env)
+    await env["prepare_download_directory"]()
+    assert clean.await_count == int(cleanup)
+    assert pause.await_count == int(not cleanup)
+    assert clean_staging.await_count == int(not cleanup)
+    assert clean_staging_transfers.await_count == int(not cleanup)
 
 
 def test_explicit_token_cannot_be_replaced_by_old_token_file():
